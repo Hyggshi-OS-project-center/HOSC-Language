@@ -1,90 +1,90 @@
-# Cú pháp HOSC
+# HOSC Syntax Reference
 
-Tài liệu cho bộ biên dịch HBC (`compiler/`) và máy ảo HVM (`vm/`).
+Covers the HBC compiler (`compiler/`) and the HVM virtual machine (`vm/`).
 
-## 1. Chương trình
+## 1. Programs
 
 ```hosc
 package main
 
 func main() {
-    print("Xin chào, HOSC")
+    print("Hello, HOSC")
 }
 ```
 
 ```bash
-hosc check file.hosc    # kiểm tra lỗi
-hosc run file.hosc      # biên dịch và chạy
+hosc check file.hosc    # check for errors
+hosc run file.hosc      # compile and run
 ```
 
-- `func main()` là bắt buộc. `package` nên có ở đầu file.
-- Chỉ viết `func`, `import`, `package` ở cấp ngoài cùng. Lệnh khác đặt ở đó **không được chạy** (không có cảnh báo).
-- Dấu `;` là tùy chọn.
+- `func main()` is required. Put `package` at the top of the file.
+- Only `func`, `import` and `package` belong at the top level. Other statements there are **never run** (no warning).
+- The `;` is optional.
 
-## 2. Từ vựng
+## 2. Lexical elements
 
-Chú thích: `// một dòng` và `/* nhiều dòng */`.
+Comments: `// line` and `/* block */`.
 
-Tên gồm chữ, số, `_`, không bắt đầu bằng số, phân biệt hoa thường.
+Names use letters, digits and `_`, cannot start with a digit, and are case-sensitive.
 
-Từ khóa:
+Keywords:
 
 ```
 package import func return let var const if else while for
 break continue switch case default print prints window text true false
 ```
 
-## 3. Kiểu dữ liệu
+## 3. Data types
 
-| Kiểu | Ví dụ | Ghi chú |
+| Type | Example | Notes |
 |---|---|---|
-| int | `42` | Hằng viết trong mã tối đa 2147483647; khi tính toán là 64-bit |
-| float | `3.14`, `1e3` | `print` hiện 6 chữ số thập phân |
-| string | `"a\nb"` | Thoát ký tự: `\n \r \t \" \\` |
-| raw string | `` `nhiều dòng` `` | Không xử lý thoát, trừ `` \` `` |
+| int | `42` | Literals go up to 2147483647; arithmetic is 64-bit |
+| float | `3.14`, `1e3` | `print` shows 6 decimal places |
+| string | `"a\nb"` | Escapes: `\n \r \t \" \\` |
+| raw string | `` `multi-line` `` | No escapes except `` \` `` |
 | bool | `true`, `false` | |
-| array | `[1, "a", [2]]` | Xem mục Mảng |
-| nil | | Kết quả của hàm không trả giá trị; không có từ khóa `nil` |
+| array | `[1, "a", [2]]` | See Arrays |
+| nil | | Result of a function that returns no value; there is no `nil` keyword |
 
-Trong điều kiện, chỉ `false` và `nil` là sai. `0` và `""` là **đúng**.
+In conditions only `false` and `nil` are false. `0` and `""` are **true**.
 
-## 4. Biến
+## 4. Variables
 
 ```hosc
-var count = 0       // thay đổi được
-let name = "HOSC"   // không đổi được
-const MAX = 10      // không đổi được
+var count = 0       // mutable
+let name = "HOSC"   // immutable
+const MAX = 10      // immutable
 count = count + 1
 ```
 
-Phải khởi tạo khi khai báo. Khối `{ }` tạo phạm vi mới, biến bên trong có thể che biến ngoài.
+A variable must be initialized when declared. A `{ }` block creates a new scope, and an inner variable may shadow an outer one.
 
-## 5. Toán tử (ưu tiên từ cao xuống thấp)
+## 5. Operators (highest precedence first)
 
-| Toán tử | Ý nghĩa |
+| Operator | Meaning |
 |---|---|
-| `( )` | Nhóm |
-| `-x`, `!x` | Đổi dấu, phủ định |
-| `*` `/` `%` | Nhân, chia, chia lấy dư |
-| `+` `-` | Cộng, trừ |
-| `<` `<=` `>` `>=` | So sánh số |
-| `==` `!=` | Bằng, khác (chuỗi so theo nội dung) |
-| `&&` | Và (đoản mạch) |
-| `\|\|` | Hoặc (đoản mạch) |
+| `( )` | Grouping |
+| `-x`, `!x` | Negation, logical NOT |
+| `*` `/` `%` | Multiply, divide, remainder |
+| `+` `-` | Add, subtract |
+| `<` `<=` `>` `>=` | Numeric comparison |
+| `==` `!=` | Equal, not equal (strings compare by content) |
+| `&&` | AND (short-circuit) |
+| `\|\|` | OR (short-circuit) |
 
-- int với int cho int (`-7 / 2` là `-3`). Có một float thì kết quả là float.
-- `%` chỉ dùng cho int. Chia cho 0 là lỗi lúc chạy.
-- `==` giữa int và float luôn là `false` (`1 == 1.0`).
-- `+` nối chuỗi với chuỗi hoặc số: `"v=" + 1.5`. Nối chuỗi với bool là lỗi.
-- Không có `+=`, `-=`, `++`, `--`.
+- int with int gives int (`-7 / 2` is `-3`). If either side is a float, the result is a float.
+- `%` works on ints only. Dividing by zero is a runtime error.
+- `==` between an int and a float is always `false` (`1 == 1.0`).
+- `+` joins a string with a string or number: `"v=" + 1.5`. Joining a string with a bool is an error.
+- There is no `+=`, `-=`, `++` or `--`.
 
-## 6. Mảng
+## 6. Arrays
 
 ```hosc
 var a = [10, 20, 30]
 a[0] = 5
-push(a, 40)          // thêm vào cuối
-let last = pop(a)    // lấy phần tử cuối
+push(a, 40)          // append
+let last = pop(a)    // remove the last item
 for (var i = 0; i < len(a); i = i + 1) {
     print(a[i])
 }
@@ -93,16 +93,16 @@ grid[1][0] = 9
 print(grid)          // [[1, 2], [9, 4]]
 ```
 
-- Chỉ số là int, bắt đầu từ 0. Ngoài phạm vi là lỗi lúc chạy.
-- Mảng chứa được nhiều kiểu. Gán hoặc truyền vào hàm **không sao chép**: cả hai cùng trỏ một mảng, kể cả khi khai báo bằng `let`/`const`.
-- `==` so sánh có phải cùng một mảng, không so nội dung.
-- `[` dùng làm chỉ số phải nằm cùng dòng với biểu thức đứng trước.
-- Chuỗi chưa truy cập được theo chỉ số.
+- Indexes are ints starting at 0. Out of range is a runtime error.
+- An array can hold mixed types. Assigning it or passing it to a function **does not copy it**, even with `let`/`const`.
+- `==` checks whether both sides are the same array, not equal contents.
+- The `[` of an index must be on the same line as the expression before it.
+- Strings cannot be indexed yet.
 
-## 7. In ra
+## 7. Printing
 
 ```hosc
-print("tổng = " + 10)
+print("total = " + 10)
 print (2 + 3) * 4        // 20
 prints[`
   /\_/\
@@ -110,35 +110,35 @@ prints[`
 `]
 ```
 
-## 8. Rẽ nhánh
+## 8. Conditionals
 
 ```hosc
 if n < 0 {
-    print("âm")
+    print("negative")
 } else if n == 0 {
-    print("không")
+    print("zero")
 } else {
-    print("dương")
+    print("positive")
 }
 ```
 
-Điều kiện không cần ngoặc, thân bắt buộc có `{ }`.
+Parentheses are not needed around the condition; `{ }` is required.
 
 ```hosc
 switch (day) {
     case 1:
-        print("Một")
+        print("One")
     case 2:
-        print("Hai")
-        break          // tùy chọn
+        print("Two")
+        break          // optional
     default:
-        print("Khác")
+        print("Other")
 }
 ```
 
-`switch` bắt buộc có ngoặc. **Không rơi xuống** case kế tiếp. `break` thoát khỏi `switch`, không thoát vòng lặp bao ngoài.
+`switch` requires parentheses. There is **no fall-through**. `break` leaves the `switch`, not the surrounding loop.
 
-## 9. Vòng lặp
+## 9. Loops
 
 ```hosc
 while i < 10 {
@@ -151,14 +151,14 @@ for (var k = 0; k < 5; k = k + 1) {
     print(k)
 }
 
-for i < 20 {           // chỉ có điều kiện
+for i < 20 {           // condition only
     i = i + 1
 }
 ```
 
-Dạng ba phần có thể bỏ trống từng phần: `for (;;) { ... }`.
+Each of the three parts may be left empty: `for (;;) { ... }`.
 
-## 10. Hàm
+## 10. Functions
 
 ```hosc
 func fact(n) {
@@ -167,51 +167,51 @@ func fact(n) {
 }
 ```
 
-Không khai báo kiểu. Số đối số phải đúng. Gọi được hàm định nghĩa phía sau, gọi đệ quy được. Mỗi hàm tối đa 256 biến cục bộ (tính cả tham số).
+No type declarations. The argument count must match. Functions can be called before they are defined and can recurse. Each function has at most 256 local variables, including parameters.
 
-## 11. Import
+## 11. Imports
 
 ```hosc
-import "utils.hosc"    // đường dẫn tính từ file đang import
-import lib.math        // tương đương lib/math.hosc
+import "utils.hosc"    // path relative to the importing file
+import lib.math        // same as lib/math.hosc
 ```
 
-Mỗi module chỉ được nạp một lần. Các module dùng chung một không gian tên.
+Each module is loaded once. All modules share one namespace.
 
-## 12. Hàm dựng sẵn (HVM)
+## 12. Built-in functions (HVM)
 
-| Hàm | Ghi chú |
+| Function | Notes |
 |---|---|
-| `print(x)` | In một giá trị |
-| `len(x)` | Số phần tử của mảng, hoặc số ký tự Unicode của chuỗi |
-| `push(a, x)` | Thêm `x` vào cuối mảng |
-| `pop(a)` | Bỏ và trả phần tử cuối; lỗi nếu mảng rỗng |
-| `audio.play("a.mp3")` | Phát và đợi đến hết; trả `true`/`false` |
-| `audio.play({ src: "a.mp3" })` | Dạng cấu hình; chỉ `src` có tác dụng |
+| `print(x)` | Prints one value |
+| `len(x)` | Items in an array, or Unicode characters in a string |
+| `push(a, x)` | Appends `x` to the array |
+| `pop(a)` | Removes and returns the last item; error if empty |
+| `audio.play("a.mp3")` | Plays and waits until done; returns `true`/`false` |
+| `audio.play({ src: "a.mp3" })` | Config form; only `src` has an effect |
 
-`browser.open` và `text.create` qua được `check` nhưng HVM mặc định không chạy được. `window.create` hiện không phân tích cú pháp được vì `window` là từ khóa.
+`browser.open` and `text.create` pass `check` but the default HVM cannot run them. `window.create` cannot be parsed because `window` is a keyword.
 
-## 13. Script giao diện (framework)
+## 13. GUI scripts (framework)
 
-File có `window(`, `text(`, `loop(`, `on_click(`, `on_key(`… phải chạy bằng `framework/bin/hosc_framework`, không chạy bằng `hosc` (lỗi H003). Đây là **bộ thông dịch riêng**, không đảm bảo hỗ trợ mọi cú pháp ở trên. Xem `framework/examples/`.
+Files containing `window(`, `text(`, `loop(`, `on_click(`, `on_key(` and similar must be run with `framework/bin/hosc_framework`, not `hosc` (error H003). It is a **separate interpreter** and may not support all of the syntax above. See `framework/examples/`.
 
-## 14. Mã lỗi thường gặp
+## 14. Common error codes
 
-| Mã | Nghĩa |
+| Code | Meaning |
 |---|---|
-| H000 | Không mở được file hoặc import |
-| H001 | Thiếu `func main()` |
-| H002 / H104 | Sai cú pháp / từ khóa |
-| H003 | Script framework |
-| H101 | Literal lỗi (chuỗi chưa đóng, số quá lớn) |
-| H201 | Biến chưa khai báo |
-| H202 | Khai báo trùng |
-| H203 | Gán lại hằng |
-| H204 | Sai kiểu toán hạng |
-| H205 / H206 | Hàm không tồn tại / sai số đối số |
-| H207 | `break`/`continue` đặt sai chỗ |
-| H900 | Lỗi nội bộ khi sinh mã |
+| H000 | Cannot open a file or import |
+| H001 | Missing `func main()` |
+| H002 / H104 | Bad syntax / keyword |
+| H003 | Framework script |
+| H101 | Bad literal (unterminated string, number too large) |
+| H201 | Undeclared variable |
+| H202 | Duplicate declaration |
+| H203 | Reassigning a constant |
+| H204 | Wrong operand type |
+| H205 / H206 | Unknown function / wrong argument count |
+| H207 | Misplaced `break`/`continue` |
+| H900 | Internal code generation error |
 
-## 15. Chưa có
+## 15. Not available yet
 
-Map, struct/class, closure, hàm lồng nhau, biến toàn cục, khai báo kiểu, nhập dữ liệu từ bàn phím.
+Maps, structs/classes, closures, nested functions, global variables, type declarations, keyboard input.

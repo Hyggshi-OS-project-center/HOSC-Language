@@ -1,61 +1,354 @@
 ﻿# Function List
 
-Generated from current source tree on 2026-04-14.
-Heuristic used: top-level function definitions in `.c/.cpp/`, excluding `build/` and generated output folders.
+Generated from the source tree on 2026-12-22.
 
-Total functions: 627
+## HOSC functions
 
-## By Module
-- `cli`: 12
-- `compiler`: 96
-- `framework`: 125
-- `lsp`: 20
-- `runtime`: 273
-- `tools`: 42
-- `vm`: 37
+### HVM virtual machine (`hosc run`)
+
+| Function | Purpose |
+|---|---|
+| `print(x)` | Print one value |
+| `len(x)` | Items in an array, or characters in a string |
+| `push(a, x)` | Append to an array |
+| `pop(a)` | Remove and return the last item |
+| `audio.play(path)` | Play audio and wait until done |
+
+### GUI framework (`hosc_framework`)
+
+Read from `framework/src/hosc_framework.c`; the commands were not run individually.
+
+`window`, `theme`, `panel`, `label`, `text`, `button`, `seekbar`, `image`, `rect`, `print`, `audio.play`, `audio.stop`, `play_sound`, `media_player`, `win32_message_box`, `system.messageBox`, `on_click`, `on_key`, `on_mouse_move`, `pump_events`, `loop`
+
+## Source code functions
+
+Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and third-party folders. Total: 1044 (a name found in several files counts once per file).
+
+| Module | Functions |
+|---|---|
+| `bootstrap` | 183 |
+| `cli` | 19 |
+| `compiler` | 186 |
+| `core` | 3 |
+| `framework` | 306 |
+| `legacy` | 42 |
+| `runtime` | 10 |
+| `services` | 135 |
+| `tests` | 12 |
+| `tools` | 45 |
+| `vm` | 64 |
+| `vscode-extension` | 39 |
+
+## bootstrap
+
+### `bootstrap/src/bootstrap.c`
+
+- `bs_run_file`
+- `bs_run_source_bytecode`
+- `bs_run_source_interpreter`
+- `read_file`
+
+### `bootstrap/src/bs_ast.c`
+
+- `alloc_node`
+- `bs_ast_clone`
+- `bs_ast_free`
+- `bs_ast_list_append`
+- `bs_ast_list_free`
+- `bs_ast_list_init`
+- `bs_ast_new_assign`
+- `bs_ast_new_binary`
+- `bs_ast_new_block`
+- `bs_ast_new_break`
+- `bs_ast_new_call`
+- `bs_ast_new_command_def`
+- `bs_ast_new_continue`
+- `bs_ast_new_custom_call`
+- `bs_ast_new_expr_stmt`
+- `bs_ast_new_for`
+- `bs_ast_new_func_decl`
+- `bs_ast_new_identifier`
+- `bs_ast_new_if`
+- `bs_ast_new_import`
+- `bs_ast_new_literal`
+- `bs_ast_new_macro_def`
+- `bs_ast_new_package`
+- `bs_ast_new_print`
+- `bs_ast_new_return`
+- `bs_ast_new_unary`
+- `bs_ast_new_var_decl`
+- `bs_ast_new_while`
+- `bs_ast_print`
+
+### `bootstrap/src/bs_ast_rewriter.c`
+
+- `bs_ast_expand_macro`
+- `bs_ast_rewrite`
+- `bs_ast_rewriter_init`
+- `substitute_ast_params`
+
+### `bootstrap/src/bs_bytecode.c`
+
+- `bs_chunk_add_constant`
+- `bs_chunk_disassemble`
+- `bs_chunk_free`
+- `bs_chunk_init`
+- `bs_chunk_write`
+- `byte_instruction`
+- `constant_instruction`
+- `disassemble_instruction`
+- `jump_instruction`
+- `simple_instruction`
+
+### `bootstrap/src/bs_codegen.c`
+
+- `add_constant`
+- `add_local`
+- `begin_scope`
+- `bs_compile_ast`
+- `bs_compiler_init`
+- `compile_expr`
+- `compile_stmt`
+- `emit_byte`
+- `emit_jump`
+- `emit_loop`
+- `emit_two`
+- `end_scope`
+- `patch_jump`
+- `resolve_local`
+
+### `bootstrap/src/bs_command_registry.c`
+
+- `bs_command_registry_free`
+- `bs_command_registry_has`
+- `bs_command_registry_init`
+- `bs_command_registry_lookup`
+- `bs_register_ast_command`
+- `bs_register_macro`
+- `bs_register_native_command`
+- `free_command`
+- `registry_add_internal`
+
+### `bootstrap/src/bs_interpreter.c`
+
+- `bs_eval_expression`
+- `bs_eval_program`
+- `bs_eval_statement`
+- `result_error`
+- `result_ok`
+- `result_return`
+- `string_concat`
+
+### `bootstrap/src/bs_lexer.c`
+
+- `advance`
+- `bs_lexer_init`
+- `bs_lexer_next_token`
+- `bs_lexer_peek_token`
+- `bs_token_type_name`
+- `check_keyword`
+- `identifier`
+- `is_at_end`
+- `make_error_token`
+- `make_token`
+- `match`
+- `number_literal`
+- `peek`
+- `peek_next`
+- `raw_backtick_string`
+- `skip_whitespace_and_comments`
+- `string_literal`
+
+### `bootstrap/src/bs_parser.c`
+
+- `additive`
+- `advance`
+- `assignment`
+- `block_statement`
+- `bs_parser_init`
+- `bs_parser_parse_expression`
+- `bs_parser_parse_program`
+- `bs_parser_parse_statement`
+- `call_or_member`
+- `check`
+- `comparison`
+- `consume`
+- `equality`
+- `expression`
+- `extension_declaration`
+- `for_statement`
+- `func_declaration`
+- `if_statement`
+- `logical_and`
+- `logical_or`
+- `match`
+- `multiplicative`
+- `primary`
+- `print_statement`
+- `statement`
+- `unary`
+- `var_declaration`
+- `while_statement`
+
+### `bootstrap/src/bs_repl.c`
+
+- `bs_repl_start`
+
+### `bootstrap/src/bs_runtime.c`
+
+- `bootstrap_register_command`
+- `bs_env_assign`
+- `bs_env_create`
+- `bs_env_define`
+- `bs_env_free`
+- `bs_env_get`
+- `bs_runtime_create`
+- `bs_runtime_free`
+- `bs_runtime_pop_scope`
+- `bs_runtime_push_scope`
+- `bs_runtime_register_builtins`
+- `builtin_assert_eq`
+- `builtin_callwindow`
+- `builtin_clock`
+- `builtin_log`
+
+### `bootstrap/src/bs_value.c`
+
+- `bs_bool`
+- `bs_clone_value`
+- `bs_float`
+- `bs_free_value`
+- `bs_function`
+- `bs_int`
+- `bs_is_truthy`
+- `bs_native_ptr`
+- `bs_null`
+- `bs_print_value`
+- `bs_string`
+- `bs_string_take`
+- `bs_type_name`
+- `bs_values_equal`
+
+### `bootstrap/src/bs_vm.c`
+
+- `bs_vm_free`
+- `bs_vm_init`
+- `bs_vm_peek`
+- `bs_vm_pop`
+- `bs_vm_push`
+- `bs_vm_run`
+- `is_string_or_number`
+- `runtime_error`
+
+### `bootstrap/src/commands/draw_rect.c`
+
+- `bs_native_draw_rect`
+- `draw_rect_register`
+
+### `bootstrap/src/commands/make_window.c`
+
+- `bs_native_make_window`
+- `make_window_register`
+
+### `bootstrap/src/commands/play_sound.c`
+
+- `bs_native_play_sound`
+- `play_sound_register`
+
+### `bootstrap/src/commands/send_packet.c`
+
+- `bs_native_send_packet`
+- `send_packet_register`
+
+### `bootstrap/src/main.c`
+
+- `main`
+- `native_make_window`
+- `print_usage`
+
+### `bootstrap/tests/test_bootstrap.c`
+
+- `capi_double_cmd`
+- `dummy_native`
+- `main`
+- `make_rt`
+- `print_summary`
+- `run`
+- `section`
+- `test_c_api`
+- `test_command_registry`
+- `test_interpreter`
+- `test_lexer`
+- `test_parser`
 
 ## cli
 
-### `cli\hosc\src\cli_options.c`
+### `cli/hosc/src/cli_options.c`
+
 - `hosc_cli_replace_extension`
 
-### `cli\hosc\src\cli_output.c`
+### `cli/hosc/src/cli_output.c`
+
 - `hosc_cli_print_diagnostics`
 - `hosc_cli_print_usage`
 
-### `cli\hosc\src\command_build.c`
-- `hosc_cli_command_build`
+### `cli/hosc/src/command_build.c`
 
-### `cli\hosc\src\command_check.c`
+- `hosc_cli_command_build`
+- `hosc_cli_command_build_ex`
+
+### `cli/hosc/src/command_check.c`
+
 - `hosc_cli_command_check`
 
-### `cli\hosc\src\command_fmt.c`
-- `hosc_cli_command_fmt`
+### `cli/hosc/src/command_fmt.c`
 
-### `cli\hosc\src\command_run.c`
+- `format_text`
+- `hosc_cli_command_fmt`
+- `hosc_cli_command_fmt_ex`
+- `read_text`
+
+### `cli/hosc/src/command_run.c`
+
 - `hosc_cli_command_run`
 - `hosc_cli_command_run_ex`
 
-### `cli\hosc\src\command_test.c`
+### `cli/hosc/src/command_test.c`
+
 - `hosc_cli_command_test`
 
-### `cli\hosc\src\command_version.c`
+### `cli/hosc/src/command_version.c`
+
 - `hosc_cli_command_version`
 
-### `cli\hosc\src\main.c`
+### `cli/hosc/src/main.c`
+
+- `configure_console_encoding`
 - `main`
+- `parse_build`
+- `parse_fmt`
 - `parse_run`
 
 ## compiler
 
-### `compiler\src\arena.c`
+### `compiler/src/arena.c`
+
 - `arena_alloc`
 - `arena_create`
 - `arena_destroy`
 - `arena_reset`
 - `arena_strdup`
 
-### `compiler\src\ast_utils.c`
+### `compiler/src/arena.cpp`
+
+- `arena_alloc`
+- `arena_create`
+- `arena_destroy`
+- `arena_reset`
+- `arena_strdup`
+
+### `compiler/src/ast_utils.c`
+
 - `ast_get_arena`
 - `ast_list_append`
 - `ast_release_arena`
@@ -64,140 +357,230 @@ Total functions: 627
 - `free_ast`
 - `free_list`
 
-### `compiler\src\codegen.c`
+### `compiler/src/codegen.c`
+
 - `buf_appendf`
 - `buf_ensure`
 - `buf_init`
 - `build_indent`
 - `clear_var_types`
+- `codegen_generate`
 - `emit_function_signature`
+- `escape_c_string`
+- `expr_c_type`
 - `finalize_codegen`
 - `gen_block`
+- `gen_expr`
+- `gen_for_clause`
 - `gen_function`
 - `gen_program`
 - `gen_statement`
 - `generate_code`
 - `init_codegen`
+- `lookup_var_type`
+- `op_to_str`
+- `print_fmt_for_expr`
 - `remember_var_type`
 
-### `compiler\src\core.c`
+### `compiler/src/core.c`
+
 - `main`
 - `print_usage`
+- `read_file`
 
-### `compiler\src\diag\diagnostic.c`
+### `compiler/src/diag/diagnostic.c`
+
 - `hosc_diag_bag_add`
 - `hosc_diag_bag_free`
 - `hosc_diag_bag_init`
+- `hosc_diag_bag_print`
 - `hosc_diag_has_errors`
 - `hosc_diag_strdup`
+- `print_source_snippet`
 
-### `compiler\src\frontend\pipeline.c`
-- `hosc_build_bootstrap_bytecode`
+### `compiler/src/frontend/pipeline.c`
+
+- `add_constant_float`
+- `add_constant_int`
+- `add_constant_string`
+- `add_global`
+- `add_local`
+- `add_string`
+- `collect_functions`
+- `compile_block`
+- `compile_call`
+- `compile_expression`
+- `compile_logical`
+- `compile_statement`
+- `dirname_of`
+- `emit_indexed`
+- `emit_jump`
+- `emit_op`
+- `emit_u16`
+- `emit_u8`
+- `find_local`
+- `function_index_by_name`
+- `hosc_build_ast_bytecode`
 - `hosc_compile_file`
 - `hosc_compile_memory`
 - `hosc_compile_result_free`
-- `hosc_dup_range`
-- `hosc_extract_print_literal`
+- `hosc_dup_cstr`
+- `hosc_dup_range_len`
 - `hosc_looks_like_framework_script`
 - `hosc_read_file`
 - `hosc_write_bytecode_file`
-- `hosc_write_u16`
-
-### `compiler\src\hosc_compiler.c`
-- `compile_to_bytecode`
-- `file_exists`
-- `get_dirname`
-- `has_extension`
-- `hosc_compile_cli`
-- `import_directive_free`
-- `is_ident_char`
-- `is_ident_start_char`
-- `parse_alias_suffix`
-- `parse_ident_path_token`
-- `parse_import_directive`
-- `path_is_absolute`
-- `path_join`
-- `print_usage`
-- `run_c_compiler`
+- `is_absolute_path`
+- `is_path_separator`
+- `join_path`
+- `module_to_path`
+- `parse_import_line`
+- `patch_jump`
+- `path_list_contains`
+- `path_list_free`
+- `path_list_pop`
+- `path_list_push`
+- `resolve_imports_for_file`
+- `resolve_imports_recursive`
 - `sb_append`
 - `sb_append_n`
 - `sb_free`
-- `sb_init`
-- `sb_reserve`
-- `starts_with_kw`
-- `strlist_contains`
-- `strlist_free`
-- `strlist_pop`
-- `strlist_push`
-- `strlist_push_unique`
-- `write_bytecode`
-- `write_c_file`
+- `sb_steal`
+- `skip_spaces`
+- `starts_with_word`
 
-### `compiler\src\lexer.c`
+### `compiler/src/lexer.c`
+
+- `dup_range`
 - `free_partial_tokens`
 - `free_tokens`
 - `is_ident_part`
 - `is_ident_start`
+- `lexer_get_last_error`
+- `lexer_get_last_error_span`
+- `lexer_set_error`
 - `lexer_tokenize`
 - `make_simple`
 
-### `compiler\src\parser.c`
+### `compiler/src/parser.c`
+
 - `advance_tok`
 - `append_text`
 - `check`
+- `check_depth_enter`
+- `check_depth_leave`
 - `consume_statement_end`
 - `count_tokens`
+- `create_ast_node_at`
 - `current_token`
+- `dup_str`
+- `dup_str_n`
+- `find_closest_function_or_keyword`
+- `find_closest_keyword`
+- `free_node_list`
 - `is_assignment_start`
 - `is_at_end`
+- `make_string_expr`
 - `match`
+- `min_edit_distance`
+- `next_is_index`
+- `parse_array_literal`
+- `parse_assignment_core`
+- `parse_audio_play_config_args`
+- `parse_block`
+- `parse_break_or_continue`
+- `parse_comparison`
+- `parse_equality`
+- `parse_expr_statement_core`
+- `parse_expression`
+- `parse_factor`
+- `parse_for`
+- `parse_function`
+- `parse_identifier_path`
+- `parse_if`
+- `parse_import`
+- `parse_logic_and`
+- `parse_logic_or`
+- `parse_package`
+- `parse_postfix`
+- `parse_primary`
+- `parse_print`
+- `parse_prints`
+- `parse_return`
+- `parse_statement`
+- `parse_statement_internal`
+- `parse_switch`
+- `parse_term`
+- `parse_text`
+- `parse_unary`
+- `parse_var_decl_core`
+- `parse_while`
+- `parse_window`
 - `parser_create`
 - `parser_free`
+- `parser_get_error`
+- `parser_get_last_error`
+- `parser_get_last_error_span`
 - `parser_parse`
 - `parser_parse_expression`
 - `parser_parse_from_tokens`
 - `parser_parse_program`
 - `parser_parse_statement`
+- `parser_set_error`
 - `peek_type`
-- `skip_statement`
 - `token_starts_statement`
+
+### `compiler/src/sema/symbol_table.c`
+
+- `hosc_strdup`
+- `hosc_symbol_table_create`
+- `hosc_symbol_table_define`
+- `hosc_symbol_table_find_closest`
+- `hosc_symbol_table_free`
+- `hosc_symbol_table_lookup`
+- `hosc_symbol_table_lookup_current`
+- `hosc_type_to_string`
+- `min_edit_distance`
+
+### `compiler/src/sema/type_checker.c`
+
+- `check_expression`
+- `check_statement`
+- `hosc_type_check`
+- `node_span`
+- `register_builtins`
+- `token_op_to_string`
+
+## core
+
+### `core/src/file_utils.c`
+
+- `hosc_read_file_bytes`
+- `hosc_read_text_file`
+- `read_file_internal`
 
 ## framework
 
-### `framework\src\hosc_framework.c`
-- `add_instruction`
-- `collect_frame_events`
-- `execute_program`
-- `handle_click_events`
-- `handle_key_events`
-- `handle_mouse_move_events`
-- `main`
-- `parse_bool`
-- `parse_char`
-- `parse_identifier`
-- `parse_int`
-- `parse_loop_begin`
-- `parse_loop_block_end`
-- `parse_loop_end`
-- `parse_loop_statement`
-- `parse_message_box_statement`
-- `parse_on_click_statement`
-- `parse_on_key_statement`
-- `parse_on_mouse_move_statement`
-- `parse_pump_statement`
-- `parse_quoted_string`
-- `parse_script_file`
-- `parse_statement_end`
-- `parse_text_statement`
-- `parse_window_statement`
-- `print_usage`
-- `read_window_statement`
-- `skip_spaces`
-- `sleep_ms`
-- `starts_with`
-- `window_statement_complete`
+### `framework/legacy/hosc_gui.c`
 
-### `framework\src\hosc_modules.c`
+- `hosc_gui_backend`
+- `hosc_gui_backend_name`
+- `hosc_gui_clear_event_queue`
+- `hosc_gui_create_window`
+- `hosc_gui_draw_text`
+- `hosc_gui_event_queue_is_full`
+- `hosc_gui_init`
+- `hosc_gui_is_running`
+- `hosc_gui_message_box`
+- `hosc_gui_poll_event`
+- `hosc_gui_pop_event`
+- `hosc_gui_pump_events`
+- `hosc_gui_push_event`
+- `hosc_gui_shutdown`
+- `hosc_gui_state`
+- `hosc_gui_wndproc`
+
+### `framework/legacy/hosc_modules.c`
+
 - `core_module_cleanup`
 - `core_module_get_function`
 - `core_module_init`
@@ -223,7 +606,8 @@ Total functions: 627
 - `win32_module_init`
 - `win32_module_is_loaded`
 
-### `framework\src\hosc_runtime.c`
+### `framework/legacy/hosc_runtime.c`
+
 - `api_get_function`
 - `api_list_functions`
 - `api_register_function`
@@ -233,35 +617,21 @@ Total functions: 627
 - `error_report`
 - `error_set_handler`
 - `hosc_allocate`
-- `hosc_apply_window_icon`
+- `hosc_api_state`
 - `hosc_array_create`
 - `hosc_array_destroy`
 - `hosc_call_function`
 - `hosc_deallocate`
-- `hosc_destroy_window_icon`
 - `hosc_dictionary_create`
 - `hosc_dictionary_destroy`
-- `hosc_gui_backend`
-- `hosc_gui_backend_name`
-- `hosc_gui_clear_event_queue`
-- `hosc_gui_create_window`
-- `hosc_gui_create_window_ex`
-- `hosc_gui_draw_text`
-- `hosc_gui_event_queue_is_full`
-- `hosc_gui_init`
-- `hosc_gui_is_running`
-- `hosc_gui_poll_event`
-- `hosc_gui_pop_event`
-- `hosc_gui_pump_events`
-- `hosc_gui_push_event`
-- `hosc_gui_shutdown`
+- `hosc_error_state`
 - `hosc_load_module`
 - `hosc_log`
-- `hosc_lparam_x`
-- `hosc_lparam_y`
+- `hosc_logger_state`
+- `hosc_memory_state`
+- `hosc_module_state`
 - `hosc_now_ms`
 - `hosc_reallocate`
-- `hosc_register_window_class`
 - `hosc_report_error`
 - `hosc_runtime_get_api_registry`
 - `hosc_runtime_get_error_handler`
@@ -275,7 +645,6 @@ Total functions: 627
 - `hosc_string_create`
 - `hosc_string_destroy`
 - `hosc_unload_module`
-- `hosc_window_proc`
 - `log_level_to_string`
 - `logger_flush`
 - `logger_log`
@@ -295,48 +664,281 @@ Total functions: 627
 - `module_registry_add`
 - `module_unload`
 
-## lsp
+### `framework/src/hosc_framework.c`
 
-### `lsp\src\completion.ts`
-- `allCompletionItems`
+- `add_instruction`
+- `build_output_path`
+- `capture_current_directory`
+- `collect_frame_events`
+- `copy_cstr`
+- `copy_file_stream`
+- `draw_button`
+- `draw_label`
+- `draw_media_player`
+- `draw_panel`
+- `draw_seekbar`
+- `execute_program`
+- `file_name_only`
+- `format_time_ms`
+- `handle_button_clicks`
+- `handle_click_events`
+- `handle_key_events`
+- `handle_media_player_clicks`
+- `handle_mouse_move_events`
+- `handle_seekbar_clicks`
+- `load_embedded_program`
+- `load_hbc_file`
+- `main`
+- `opcode_name`
+- `parse_audio_play_statement`
+- `parse_audio_stop_statement`
+- `parse_bool`
+- `parse_button_statement`
+- `parse_char`
+- `parse_identifier`
+- `parse_image_statement`
+- `parse_int`
+- `parse_label_statement`
+- `parse_loop_begin`
+- `parse_loop_block_end`
+- `parse_loop_end`
+- `parse_loop_statement`
+- `parse_media_player_statement`
+- `parse_message_box_statement`
+- `parse_on_click_statement`
+- `parse_on_key_statement`
+- `parse_on_mouse_move_statement`
+- `parse_panel_statement`
+- `parse_play_sound_statement`
+- `parse_print_statement`
+- `parse_pump_statement`
+- `parse_quoted_string`
+- `parse_rect_statement`
+- `parse_script_file`
+- `parse_seekbar_statement`
+- `parse_statement_end`
+- `parse_system_message_box_statement`
+- `parse_text_statement`
+- `parse_theme_statement`
+- `parse_tone_string`
+- `parse_window_statement`
+- `print_usage`
+- `read_window_statement`
+- `reset_ui_theme`
+- `skip_spaces`
+- `sleep_ms`
+- `starts_with`
+- `theme_color`
+- `window_statement_complete`
+- `write_build_artifact`
+- `write_hbc_file`
+- `write_standalone_exe`
 
-### `lsp\src\diagnostics.ts`
-- `parseHoscDiagnosticsLine`
-- `parseHoscDiagnosticsOutput`
-- `toLanguageServerDiagnostics`
+### `framework/src/hosc_modules.c`
 
-### `lsp\src\formatter.ts`
-- `formatDocument`
+- `core_module_cleanup`
+- `core_module_get_function`
+- `core_module_init`
+- `core_module_is_loaded`
+- `gui_module_cleanup`
+- `gui_module_get_function`
+- `gui_module_init`
+- `gui_module_is_loaded`
+- `io_module_cleanup`
+- `io_module_get_function`
+- `io_module_init`
+- `io_module_is_loaded`
+- `math_module_cleanup`
+- `math_module_get_function`
+- `math_module_init`
+- `math_module_is_loaded`
+- `string_module_cleanup`
+- `string_module_get_function`
+- `string_module_init`
+- `string_module_is_loaded`
+- `win32_module_cleanup`
+- `win32_module_get_function`
+- `win32_module_init`
+- `win32_module_is_loaded`
 
-### `lsp\src\hover.ts`
-- `hoverForPosition`
-- `isIdentChar`
-- `wordAtOffset`
+### `framework/src/hosc_runtime.c`
 
-### `lsp\src\server.ts`
-- `startServer`
+- `api_get_function`
+- `api_list_functions`
+- `api_register_function`
+- `api_unregister_function`
+- `error_clear`
+- `error_get_last`
+- `error_report`
+- `error_set_handler`
+- `hosc_allocate`
+- `hosc_apply_window_icon`
+- `hosc_array_create`
+- `hosc_array_destroy`
+- `hosc_audio_build_argv`
+- `hosc_audio_detect_player`
+- `hosc_audio_find_in_path`
+- `hosc_audio_get_duration_ms`
+- `hosc_audio_get_position_ms`
+- `hosc_audio_has_internal_playback`
+- `hosc_audio_play_file`
+- `hosc_audio_probe_duration_ms`
+- `hosc_audio_reap_if_finished`
+- `hosc_audio_seek_ms`
+- `hosc_audio_spawn`
+- `hosc_audio_stop`
+- `hosc_audio_stop_internal`
+- `hosc_call_function`
+- `hosc_deallocate`
+- `hosc_destroy_window_icon`
+- `hosc_dictionary_create`
+- `hosc_dictionary_destroy`
+- `hosc_ensure_backbuffer`
+- `hosc_gdiplus_init`
+- `hosc_gdiplus_shutdown`
+- `hosc_gui_backend`
+- `hosc_gui_backend_name`
+- `hosc_gui_begin_draw`
+- `hosc_gui_clear_event_queue`
+- `hosc_gui_create_window`
+- `hosc_gui_create_window_ex`
+- `hosc_gui_draw_image`
+- `hosc_gui_draw_rect`
+- `hosc_gui_draw_round_rect`
+- `hosc_gui_draw_text`
+- `hosc_gui_draw_text_styled`
+- `hosc_gui_event_callback`
+- `hosc_gui_event_queue_is_full`
+- `hosc_gui_flush`
+- `hosc_gui_init`
+- `hosc_gui_is_running`
+- `hosc_gui_pick_audio_file`
+- `hosc_gui_poll_event`
+- `hosc_gui_pop_event`
+- `hosc_gui_present`
+- `hosc_gui_pump_events`
+- `hosc_gui_push_event`
+- `hosc_gui_resume_present`
+- `hosc_gui_shutdown`
+- `hosc_gui_suspend_present`
+- `hosc_gui_update_backend_enum`
+- `hosc_is_absolute_path`
+- `hosc_load_module`
+- `hosc_log`
+- `hosc_lparam_x`
+- `hosc_lparam_y`
+- `hosc_media_callback_add_ref`
+- `hosc_media_callback_on_event`
+- `hosc_media_callback_query_interface`
+- `hosc_media_callback_release`
+- `hosc_media_foundation_init`
+- `hosc_media_foundation_shutdown`
+- `hosc_mpv_drain_log`
+- `hosc_mpv_ensure`
+- `hosc_mpv_shutdown`
+- `hosc_normalize_windows_path`
+- `hosc_now_ms`
+- `hosc_path_is_absolute`
+- `hosc_reallocate`
+- `hosc_register_window_class`
+- `hosc_release_backbuffer`
+- `hosc_report_error`
+- `hosc_runtime_get_api_registry`
+- `hosc_runtime_get_error_handler`
+- `hosc_runtime_get_logger`
+- `hosc_runtime_get_memory_manager`
+- `hosc_runtime_get_module_registry`
+- `hosc_runtime_get_state`
+- `hosc_runtime_init`
+- `hosc_runtime_resolve_path`
+- `hosc_runtime_set_base_dir`
+- `hosc_runtime_shutdown`
+- `hosc_strdup_local`
+- `hosc_string_create`
+- `hosc_string_destroy`
+- `hosc_unload_module`
+- `hosc_utf8_to_wide`
+- `hosc_vlc_ensure`
+- `hosc_vlc_shutdown`
+- `hosc_wide_to_utf8`
+- `hosc_window_proc`
+- `log_level_to_string`
+- `logger_flush`
+- `logger_log`
+- `logger_set_level`
+- `logger_set_output`
+- `memory_allocate`
+- `memory_deallocate`
+- `memory_dump_stats`
+- `memory_get_allocated_size`
+- `memory_header_size`
+- `memory_reallocate`
+- `memory_track_alloc`
+- `memory_track_free`
+- `module_get`
+- `module_list_all`
+- `module_load`
+- `module_registry_add`
+- `module_unload`
+- `win32_backend_available`
+- `win32_backend_init`
+- `win32_backend_shutdown`
 
-### `lsp\src\uri-path.ts`
-- `pathsEqual`
-- `uriToFsPath`
+## legacy
 
-### `lsp\src\utils.ts`
-- `collectWalkSeeds`
-- `fileExistsSync`
-- `findToolsBinHosc`
-- `lookupOnPath`
-- `normalizeExecutableCandidate`
-- `pathToUriString`
-- `resolveHoscExecutable`
-- `resolveHoscExecutableWithFileDir`
-- `runCommand`
+### `legacy/standalone-compiler/hosc_compiler.c`
+
+- `compile_to_bytecode`
+- `dup_cstr`
+- `dup_range`
+- `file_exists`
+- `free_partially_read_instructions`
+- `get_dirname`
+- `has_extension`
+- `hosc_compile_cli`
+- `import_directive_free`
+- `is_ident_char`
+- `is_ident_start_char`
+- `is_safe_path`
+- `module_to_path`
+- `normalize_path`
+- `parse_alias_suffix`
+- `parse_ident_path_token`
+- `parse_import_directive`
+- `path_is_absolute`
+- `path_join`
+- `print_usage`
+- `read_bytecode`
+- `read_file`
+- `resolve_import_path`
+- `resolve_imports_recursive`
+- `resolve_source_with_imports`
+- `rewrite_prefixed_calls`
+- `run_c_compiler`
+- `sb_append`
+- `sb_append_n`
+- `sb_free`
+- `sb_init`
+- `sb_reserve`
+- `sb_steal`
+- `skip_spaces`
+- `starts_with_kw`
+- `strlist_contains`
+- `strlist_free`
+- `strlist_pop`
+- `strlist_push`
+- `strlist_push_unique`
+- `write_bytecode`
+- `write_c_file`
 
 ## runtime
 
-### `runtime\src\bundle\exe_stub.c`
+### `runtime/src/bundle/exe_stub.c`
+
 - `hosc_bundle_stub_main`
 
-### `runtime\src\embed\embed_api.c`
+### `runtime/src/embed/embed_api.c`
+
 - `hosc_runtime_create`
 - `hosc_runtime_destroy`
 - `hosc_runtime_execute`
@@ -344,234 +946,29 @@ Total functions: 627
 - `hosc_runtime_run_bytecode`
 - `hosc_runtime_run_file`
 
-### `runtime\src\entry\bundle_loader.c`
+### `runtime/src/entry/bundle_loader.c`
+
 - `hosc_runtime_load_hbc_file`
 
-### `runtime\src\entry\main_host.c`
+### `runtime/src/entry/main_host.c`
+
 - `main`
 
-### `runtime\src\executor.c`
-- `clear_vars`
-- `eval_expr`
-- `eval_expr_value`
-- `exec_block`
-- `exec_call`
-- `exec_call_value`
-- `exec_statement`
-- `runtime_execute`
-- `rv_as_int`
-- `rv_copy`
-- `rv_float`
-- `rv_free`
-- `rv_int`
-- `rv_string_dup`
-- `set_var_value`
-- `unset_var`
+### `runtime/src/platform/platform_win32.c`
 
-### `runtime\src\hosc_cpp_api.cpp`
-- `align_up`
-- `arena_`
-- `buffer_`
-- `hosc_api_alloc`
-- `hosc_api_capacity_bytes`
-- `hosc_api_clear`
-- `hosc_api_create`
-- `hosc_api_destroy`
-- `hosc_api_get_int`
-- `hosc_api_get_string`
-- `hosc_api_set_int`
-- `hosc_api_set_string`
-- `hosc_api_used_bytes`
-
-### `runtime\src\hvm.c`
-- `hvm_create`
-- `hvm_destroy`
-- `hvm_disassemble`
-- `hvm_gc_collect`
-- `hvm_gc_live_bytes`
-- `hvm_gc_live_objects`
-- `hvm_gc_set_enabled`
-
-### `runtime\src\hvm_compiler.c`
-- `add_call_patch`
-- `add_local_binding`
-- `add_loop_patch`
-- `clear_local_bindings`
-- `clear_loop_stack`
-- `compile_block`
-- `compile_call_expression`
-- `compile_expression`
-- `compile_function`
-- `compile_statement`
-- `emit_float`
-- `emit_int`
-- `emit_jump`
-- `emit_str`
-- `ensure_capacity`
-- `find_function_index`
-- `free_internal`
-- `hvm_compile_beep`
-- `hvm_compile_expression`
-- `hvm_compile_number_literal`
-- `hvm_compile_print_statement`
-- `hvm_compile_program`
-- `hvm_compile_sleep`
-- `hvm_compile_statement`
-- `hvm_compile_variable_declaration`
-- `hvm_compile_win32_error`
-- `hvm_compile_win32_info`
-- `hvm_compile_win32_message_box`
-- `hvm_compile_win32_warning`
-- `hvm_compiler_add_error`
-- `hvm_compiler_compile_ast`
-- `hvm_compiler_create`
-- `hvm_compiler_destroy`
-- `hvm_compiler_has_errors`
-- `hvm_compiler_print_errors`
-- `list_count`
-- `patch_jump`
-- `patch_loop_breaks`
-- `pop_loop_context`
-- `push_loop_context`
-- `register_function`
-- `reset_internal_state`
-- `set_loop_continue_target`
-
-### `runtime\src\hvm_debug.c`
-- `hvm_print_instructions`
-
-### `runtime\src\hvm_error.c`
-- `hvm_get_error`
-- `hvm_print_stack`
-- `hvm_set_error`
-
-### `runtime\src\hvm_execute.c`
-- `hvm_color_rgb`
-- `hvm_exec_add`
-- `hvm_exec_arithmetic`
-- `hvm_exec_call`
-- `hvm_exec_clear`
-- `hvm_exec_command`
-- `hvm_exec_compare`
-- `hvm_exec_create_window`
-- `hvm_exec_delta_time`
-- `hvm_exec_draw_button`
-- `hvm_exec_draw_button_state`
-- `hvm_exec_draw_image`
-- `hvm_exec_draw_input`
-- `hvm_exec_draw_input_state`
-- `hvm_exec_draw_text`
-- `hvm_exec_draw_textarea`
-- `hvm_exec_file_open_dialog`
-- `hvm_exec_file_read`
-- `hvm_exec_file_read_line`
-- `hvm_exec_file_save_dialog`
-- `hvm_exec_file_write`
-- `hvm_exec_get_mouse_x`
-- `hvm_exec_get_mouse_y`
-- `hvm_exec_halt`
-- `hvm_exec_input_set`
-- `hvm_exec_is_key_down`
-- `hvm_exec_is_mouse_down`
-- `hvm_exec_is_mouse_hover`
-- `hvm_exec_jump`
-- `hvm_exec_jump_cond`
-- `hvm_exec_layout_column`
-- `hvm_exec_layout_grid`
-- `hvm_exec_layout_next`
-- `hvm_exec_layout_reset`
-- `hvm_exec_layout_row`
-- `hvm_exec_load_global`
-- `hvm_exec_logic`
-- `hvm_exec_loop`
-- `hvm_exec_menu_event`
-- `hvm_exec_menu_setup_notepad`
-- `hvm_exec_nop`
-- `hvm_exec_not`
-- `hvm_exec_pop`
-- `hvm_exec_print`
-- `hvm_exec_push_bool`
-- `hvm_exec_push_float`
-- `hvm_exec_push_int`
-- `hvm_exec_push_string`
-- `hvm_exec_return`
-- `hvm_exec_scroll_set_range`
-- `hvm_exec_scroll_y`
-- `hvm_exec_set_bg_color`
-- `hvm_exec_set_color`
-- `hvm_exec_set_font_size`
-- `hvm_exec_store_global`
-- `hvm_exec_textarea_set`
-- `hvm_exec_unknown`
-- `hvm_exec_was_key_press`
-- `hvm_exec_was_mouse_click`
-- `hvm_exec_was_mouse_up`
-- `hvm_init_dispatch`
-- `hvm_run`
-- `hvm_value_to_int`
-- `hvm_value_to_ll`
-
-### `runtime\src\hvm_gc.c`
-- `hvm_gc_collect_internal`
-- `hvm_gc_destroy_all`
-- `hvm_gc_find_object`
-- `hvm_gc_mark_pointer`
-- `hvm_gc_mark_roots`
-- `hvm_gc_strdup`
-- `hvm_gc_sweep`
-- `hvm_gc_track_string`
-
-### `runtime\src\hvm_memory.c`
-- `find_global_index`
-- `hvm_ensure_buffer`
-- `hvm_free_value`
-- `hvm_is_numeric`
-- `hvm_is_truthy`
-- `hvm_set_error_msg`
-- `hvm_to_double`
-- `hvm_value_to_string`
-- `hvm_write_text_file`
-- `load_global`
-- `store_global`
-
-### `runtime\src\hvm_opcode.c`
-- `ensure_instruction_capacity`
-- `hvm_add_instruction`
-- `hvm_add_instruction_address`
-- `hvm_add_instruction_float`
-- `hvm_add_instruction_string`
-- `hvm_clear_instructions`
-- `hvm_load_bytecode`
-- `opcode_uses_string_operand`
-
-### `runtime\src\hvm_runner.c`
-- `bytecode_has_gui_opcodes`
-- `env_force_console`
-- `free_bytecode`
-- `get_self_path`
-- `hide_console_window_if_needed`
-- `main`
-- `opcode_uses_string_operand`
-- `str_eq_ci`
-
-### `runtime\src\hvm_stack.c`
-- `hvm_peek`
-- `hvm_pop`
-- `hvm_push_bool`
-- `hvm_push_float`
-- `hvm_push_int`
-- `hvm_push_string`
-
-### `runtime\src\platform\platform_win32.c`
 - `hosc_platform_name`
 
-### `runtime\src\runtime_gui.c`
+## services
+
+### `services/src/runtime_gui.c`
+
 - `gui_apply_click_focus_from_commands`
 - `gui_buffer_append_char`
 - `gui_buffer_set`
-- `gui_clear_commands_internal`
-- `gui_create_window_internal`
+- `gui_clear_commands`
+- `gui_create_window`
 - `gui_debug_enabled`
+- `gui_file_dialog`
 - `gui_find_widget_state`
 - `gui_free_commands`
 - `gui_free_inputs`
@@ -583,76 +980,166 @@ Total functions: 627
 - `gui_handle_vscroll`
 - `gui_headless_mode`
 - `gui_layout_place_widget`
-- `gui_menu_setup_notepad_internal`
+- `gui_menu_setup_notepad`
 - `gui_now_ms`
+- `gui_op_clear`
+- `gui_op_create_window`
+- `gui_op_delta_time`
+- `gui_op_draw_button`
+- `gui_op_draw_button_state`
+- `gui_op_draw_image`
+- `gui_op_draw_input`
+- `gui_op_draw_input_state`
+- `gui_op_draw_text`
+- `gui_op_draw_textarea`
+- `gui_op_file_open_dialog`
+- `gui_op_file_save_dialog`
+- `gui_op_get_mouse_x`
+- `gui_op_get_mouse_y`
+- `gui_op_input_set`
+- `gui_op_is_key_down`
+- `gui_op_is_mouse_down`
+- `gui_op_is_mouse_hover`
+- `gui_op_layout_column`
+- `gui_op_layout_grid`
+- `gui_op_layout_next`
+- `gui_op_layout_reset`
+- `gui_op_layout_row`
+- `gui_op_loop`
+- `gui_op_menu_event`
+- `gui_op_menu_setup_notepad`
+- `gui_op_scroll_set_range`
+- `gui_op_scroll_y`
+- `gui_op_set_bg_color`
+- `gui_op_set_color`
+- `gui_op_set_font_size`
+- `gui_op_textarea_set`
+- `gui_op_was_key_press`
+- `gui_op_was_mouse_click`
+- `gui_op_was_mouse_up`
+- `gui_open_file_dialog`
 - `gui_point_in_rect`
-- `gui_prepare_fallback`
 - `gui_pump_events`
 - `gui_push_cmd`
 - `gui_register_class`
 - `gui_register_widget_rect`
 - `gui_request_repaint`
 - `gui_reset_style_defaults`
-- `gui_reset_transient_input_internal`
-- `gui_run_loop_until_close_internal`
+- `gui_reset_transient_input`
+- `gui_run_loop_until_close`
+- `gui_save_file_dialog`
 - `gui_scroll_to`
-- `gui_shutdown_internal`
+- `gui_shutdown`
 - `gui_take_menu_event`
 - `gui_take_mouse_click_in_rect`
 - `gui_take_mouse_focus_in_rect`
 - `gui_update_scrollbar`
-- `hvm_gui_bind_services`
-- `hvm_gui_destroy_state`
+- `hvm_gui_create`
+- `hvm_gui_destroy`
+- `hvm_gui_handle_opcode`
+- `hvm_gui_post_run`
+- `hvm_gui_reset_for_run`
 - `hvm_gui_wndproc`
-- `runtime_gui_clear_commands`
-- `runtime_gui_create_window`
-- `runtime_gui_draw_button`
-- `runtime_gui_draw_button_state`
-- `runtime_gui_draw_image`
-- `runtime_gui_draw_input`
-- `runtime_gui_draw_input_state`
-- `runtime_gui_draw_text`
-- `runtime_gui_draw_textarea`
-- `runtime_gui_finish_run`
-- `runtime_gui_get_delta_ms`
-- `runtime_gui_get_mouse_x`
-- `runtime_gui_get_mouse_y`
-- `runtime_gui_input_set`
-- `runtime_gui_is_key_down`
-- `runtime_gui_is_mouse_down`
-- `runtime_gui_is_mouse_hover`
-- `runtime_gui_layout_column`
-- `runtime_gui_layout_grid`
-- `runtime_gui_layout_next`
-- `runtime_gui_layout_reset`
-- `runtime_gui_layout_row`
-- `runtime_gui_loop_tick`
-- `runtime_gui_menu_event`
-- `runtime_gui_menu_setup_notepad`
-- `runtime_gui_prepare_run`
-- `runtime_gui_scroll_set_range`
-- `runtime_gui_scroll_y`
-- `runtime_gui_set_bg_color`
-- `runtime_gui_set_fg_color`
-- `runtime_gui_set_font_size`
-- `runtime_gui_shutdown`
-- `runtime_gui_textarea_set`
-- `runtime_gui_was_key_press`
-- `runtime_gui_was_mouse_click`
-- `runtime_gui_was_mouse_up`
 
-### `runtime\src\runtime_services.c`
+### `services/src/runtime_gui_backend.c`
+
+- `hvm_gui_backend_get`
+- `hvm_gui_backend_register`
+- `hvm_gui_backend_select`
+
+### `services/src/runtime_gui_backend_console.c`
+
+- `console_available`
+- `console_create_window`
+- `console_destroy_window`
+- `console_draw_rect`
+- `console_draw_rect_outline`
+- `console_draw_round_rect`
+- `console_draw_text`
+- `console_get_height`
+- `console_get_scroll_y`
+- `console_get_width`
+- `console_init`
+- `console_is_running`
+- `console_now_ms`
+- `console_pump_events`
+- `console_request_repaint`
+- `console_set_scroll_range`
+- `console_shutdown`
+- `console_sleep_ms`
+
+### `services/src/runtime_gui_backend_x11.c`
+
+- `x11_available`
+- `x11_create_window`
+- `x11_destroy_window`
+- `x11_draw_image`
+- `x11_draw_rect`
+- `x11_draw_rect_outline`
+- `x11_draw_round_rect`
+- `x11_draw_text`
+- `x11_get_height`
+- `x11_get_scroll_y`
+- `x11_get_width`
+- `x11_host_is_lsb_first`
+- `x11_init`
+- `x11_is_running`
+- `x11_keycode_to_keysym`
+- `x11_mask_shift`
+- `x11_now_ms`
+- `x11_pop_event`
+- `x11_pump_events`
+- `x11_push_event`
+- `x11_request_repaint`
+- `x11_rgb`
+- `x11_set_scroll_range`
+- `x11_shutdown`
+- `x11_sleep_ms`
+
+### `services/src/runtime_services.c`
+
+- `default_call_native`
+- `default_post_run`
+- `default_reset_for_run`
+- `default_sleep_ms`
+- `find_gui_opcode`
+- `hvm_runtime_services_call_native`
+- `hvm_runtime_services_create_default`
 - `hvm_runtime_services_destroy`
+- `hvm_runtime_services_post_run`
+- `hvm_runtime_services_reset_for_run`
+- `hvm_runtime_services_sleep_ms`
+
+## tests
+
+### `tests/security_regression.c`
+
+- `expect_true`
+- `main`
+- `make_base_bytecode`
+- `test_browser_native_is_part_of_hosc_language`
+- `test_compiler_memory_length_and_lexer_diagnostic`
+- `test_gc_preserves_roots_and_reclaims_garbage`
+- `test_import_resolution_and_duplicate_imports`
+- `test_invalid_function_code_range`
+- `test_loader_rejects_truncated_string`
+- `test_parser_depth_limit`
+- `test_stack_overflow_is_reported`
+- `test_valid_nil_return`
 
 ## tools
 
-### `tools\hosc_cli.c`
+### `tools/hosc_cli.c`
+
 - `ends_with_ci`
 - `ensure_capacity`
+- `format_source_text`
 - `main`
+- `make_temp_path`
 - `print_modern_usage`
 - `print_version`
 - `read_text_file`
+- `replace_extension`
 - `run_build_command`
 - `run_check_command`
 - `run_fmt_command`
@@ -661,23 +1148,28 @@ Total functions: 627
 - `streq`
 - `write_text_file`
 
-### `tools\legacy\codegen_backup.c`
+### `tools/legacy/codegen_backup.c`
+
 - `codegen_generate`
 - `codegen_generate_expression`
 - `codegen_generate_program`
 - `codegen_generate_statement`
 
-### `tools\legacy\codegen_simple.c`
+### `tools/legacy/codegen_simple.c`
+
 - `codegen_generate`
 
-### `tools\legacy\hosc_engine.c`
+### `tools/legacy/hosc_engine.c`
+
 - `hosc_engine_compile`
 - `hosc_engine_execute`
 
-### `tools\legacy\hosc_example.c`
+### `tools/legacy/hosc_example.c`
+
 - `main`
 
-### `tools\legacy\hosc_lib.c`
+### `tools/legacy/hosc_lib.c`
+
 - `hosc_cleanup`
 - `hosc_compile`
 - `hosc_execute`
@@ -685,10 +1177,12 @@ Total functions: 627
 - `hosc_quick_compile`
 - `hosc_quick_execute`
 
-### `tools\legacy\hvm_example.c`
+### `tools/legacy/hvm_example.c`
+
 - `main`
 
-### `tools\tests\test_compiler.c`
+### `tools/tests/test_compiler.c`
+
 - `block_stmt`
 - `find_function`
 - `first_decl`
@@ -706,54 +1200,91 @@ Total functions: 627
 
 ## vm
 
-### `vm\src\bytecode\loader.c`
-- `hvm_bytecode_load_file`
-- `hvm_loader_error`
+### `vm/src/bytecode/loader.c`
 
-### `vm\src\core\call_frame.c`
+- `hvm_bytecode_load_file`
+- `hvm_checked_section_size`
+- `hvm_file_has_remaining`
+- `hvm_loader_error`
+- `hvm_read_section`
+- `hvm_validate_loaded_bytecode`
+
+### `vm/src/core/call_frame.c`
+
 - `hvm_pop_frame`
 - `hvm_push_frame`
 
-### `vm\src\core\dispatch.c`
+### `vm/src/core/dispatch.c`
+
 - `hvm_read_u16`
 
-### `vm\src\core\interpreter_loop.c`
+### `vm/src/core/interpreter_loop.c`
+
+- `hvm_arithmetic`
+- `hvm_as_double`
 - `hvm_call_value`
+- `hvm_concat_values`
+- `hvm_find_function_index`
 - `hvm_interpret_loop`
+- `hvm_is_number`
 - `hvm_peek`
 - `hvm_pop`
 - `hvm_push`
+- `hvm_read_operand_u16`
+- `hvm_stack_count`
 
-### `vm\src\core\vm.c`
+### `vm/src/core/vm.c`
+
 - `hvm_create`
 - `hvm_destroy`
 - `hvm_execute`
 - `hvm_execute_entry`
 - `hvm_last_error`
 - `hvm_load_bytecode`
+- `hvm_opcode_has_u16_operand`
 - `hvm_set_error`
+- `hvm_validate_bytecode_module`
+- `hvm_validate_function_code`
 
-### `vm\src\memory\gc_mark_sweep.c`
+### `vm/src/memory/gc_mark_sweep.c`
+
 - `hvm_collect_garbage`
 - `hvm_free_all_objects`
+- `hvm_mark_object`
+- `hvm_mark_roots`
+- `hvm_mark_value`
+- `hvm_sweep`
 
-### `vm\src\native\native_registry.c`
+### `vm/src/native/native_registry.c`
+
+- `hvm_as_array`
+- `hvm_audio_try_player`
 - `hvm_lookup_native`
+- `hvm_native_audio_play`
+- `hvm_native_len`
+- `hvm_native_pop`
 - `hvm_native_print`
+- `hvm_native_push`
 - `hvm_register_builtin_natives`
 - `hvm_register_native`
 
-### `vm\src\object\object.c`
+### `vm/src/object/object.c`
+
 - `hvm_allocate_object`
+- `hvm_array_new`
+- `hvm_array_push`
 - `hvm_free_object`
 
-### `vm\src\object\string.c`
+### `vm/src/object/string.c`
+
 - `hvm_hash_string`
 - `hvm_native_new`
 - `hvm_strdup_len`
 - `hvm_string_new`
 
-### `vm\src\object\value.c`
+### `vm/src/object/value.c`
+
+- `hvm_print_array`
 - `hvm_value_bool`
 - `hvm_value_equals`
 - `hvm_value_float`
@@ -762,3 +1293,56 @@ Total functions: 627
 - `hvm_value_nil`
 - `hvm_value_object`
 - `hvm_value_print`
+
+## vscode-extension
+
+### `vscode-extension/src/debugAdapter.ts`
+
+- `colorize`
+- `constructor`
+- `continueRequest`
+- `disconnectRequest`
+- `evaluateRequest`
+- `initializeRequest`
+- `launchRequest`
+- `nextRequest`
+- `pauseRequest`
+- `runProgram`
+- `scopesRequest`
+- `setBreakPointsRequest`
+- `stackTraceRequest`
+- `stepInRequest`
+- `stepOutRequest`
+- `terminateDebugSession`
+- `threadsRequest`
+- `variablesRequest`
+
+### `vscode-extension/src/extension.ts`
+
+- `activate`
+- `deactivate`
+- `provideDebugConfigurations`
+- `resolveDebugConfiguration`
+
+### `vscode-extension/src/hoscCompiler.ts`
+
+- `parseHoscDiagnosticsOutput`
+- `resolveHoscExecutable`
+- `runHoscCheck`
+- `toVsCodeDiagnostics`
+
+### `vscode-extension/src/languageFeatures.ts`
+
+- `check`
+- `escapeRegExp`
+- `expandToBlockEnd`
+- `indexFuncDeclarations`
+- `provideCompletionItems`
+- `provideDefinition`
+- `provideDocumentFormattingEdits`
+- `provideDocumentSemanticTokens`
+- `provideDocumentSymbols`
+- `provideHover`
+- `registerDiagnostics`
+- `registerLanguageFeatures`
+- `scheduleCheck`
