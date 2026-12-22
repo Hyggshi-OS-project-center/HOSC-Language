@@ -10,8 +10,8 @@ int hosc_cli_command_build_ex(const char* path, const char* requested_output) {
     int exit_code = 0;
 
     result = hosc_compile_file(path, NULL);
+    hosc_cli_print_diagnostics(result.diagnostics); /* warnings too */
     if (!result.success) {
-        hosc_cli_print_diagnostics(result.diagnostics);
         hosc_compile_result_free(&result);
         return 1;
     }

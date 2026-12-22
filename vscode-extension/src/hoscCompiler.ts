@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import * as fs from 'fs';
 import * as path from 'path';
 import { execFile } from 'child_process';
+import { findTool } from './findTool';
 
 /**
  * Real diagnostics come from the actual `hosc` compiler's `check`
@@ -58,7 +58,8 @@ export function parseHoscDiagnosticsOutput(output: string): HoscDiagnostic[] {
 }
 
 export function toVsCodeDiagnostics(document: vscode.TextDocument, hoscDiags: HoscDiagnostic[]): vscode.Diagnostic[] {
-    return hoscDiags.map(d => {
+    // H003 only says "run me with hosc_framework"; it is not a mistake in the file.
+    return hoscDiags.filter(d => d.code !== 'H003').map(d => {
         const line = Math.max(d.line - 1, 0);
         const col = Math.max(d.col - 1, 0);
         const lineText = line < document.lineCount ? document.lineAt(line).text : '';
@@ -75,49 +76,14 @@ export function toVsCodeDiagnostics(document: vscode.TextDocument, hoscDiags: Ho
     });
 }
 
-/**
- * Resolves a usable path to the `hosc` executable, trying (in order):
- *   1. The `hosc.executablePath` setting, if set (resolved relative to
- *      the workspace folder when not absolute).
- *   2. `${workspaceFolder}/tools/bin/hosc.exe` and `.../tools/bin/hosc`
- *      (where `tools/build.ps1` places it, per docs/troubleshooting.md).
- *   3. `hosc` / `hosc.exe` on PATH.
- * Returns undefined if nothing resolvable is found.
- */
+/** Path to the `hosc` executable used for diagnostics. */
 export function resolveHoscExecutable(document: vscode.TextDocument): string | undefined {
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
     const folderPath = folder?.uri.fsPath;
 
     const config = vscode.workspace.getConfiguration('hosc', document.uri);
-    const configured = config.get<string>('executablePath');
-    if (configured && configured.trim().length > 0) {
-        const resolved = path.isAbsolute(configured)
-            ? configured
-            : folderPath
-            ? path.join(folderPath, configured)
-            : configured;
-        if (fs.existsSync(resolved)) {
-            return resolved;
-        }
-        // Configured but not found — still return it so the error surfaces
-        // to the user via the failed execFile call rather than silently
-        // falling through to a different binary.
-        return resolved;
-    }
-
-    if (folderPath) {
-        const candidates = [
-            path.join(folderPath, 'tools', 'bin', 'hosc.exe'),
-            path.join(folderPath, 'tools', 'bin', 'hosc'),
-        ];
-        for (const c of candidates) {
-            if (fs.existsSync(c)) return c;
-        }
-    }
-
-    // Fall back to PATH lookup; execFile will fail with ENOENT if missing,
-    // which callers treat as "no compiler available" rather than an error.
-    return process.platform === 'win32' ? 'hosc.exe' : 'hosc';
+    const root = folderPath || path.dirname(document.uri.fsPath);
+    return findTool('hosc', root, config.get<string>('executablePath'));
 }
 
 export function runHoscCheck(executable: string, filePath: string, cwd: string | undefined): Promise<{ output: string; failed: boolean }> {

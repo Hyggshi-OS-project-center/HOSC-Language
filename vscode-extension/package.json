@@ -2,7 +2,7 @@
   "name": "hosc-debug",
   "displayName": "HOSC Language Debug",
   "description": "Debug support for HOSC programming language",
-  "version": "0.2.1",
+  "version": "1.0.3",
   "engines": {
     "vscode": "^1.80.0"
   },
@@ -19,8 +19,13 @@
     "languages": [
       {
         "id": "hosc",
-        "aliases": ["HOSC", "hosc"],
-        "extensions": [".hosc"],
+        "aliases": [
+          "HOSC",
+          "hosc"
+        ],
+        "extensions": [
+          ".hosc"
+        ],
         "configuration": "./syntaxes/language-configuration.json"
       }
     ],
@@ -38,15 +43,25 @@
       }
     ],
     "semanticTokenTypes": [
-      { "id": "function", "description": "HOSC function name" },
-      { "id": "variable", "description": "HOSC var-declared (mutable) name" }
+      {
+        "id": "function",
+        "description": "HOSC function name"
+      },
+      {
+        "id": "variable",
+        "description": "HOSC var-declared (mutable) name"
+      }
     ],
     "semanticTokenScopes": [
       {
         "language": "hosc",
         "scopes": {
-          "function": ["entity.name.function.hosc"],
-          "variable": ["variable.other.hosc"]
+          "function": [
+            "entity.name.function.hosc"
+          ],
+          "variable": [
+            "variable.other.hosc"
+          ]
         }
       }
     ],
@@ -56,7 +71,12 @@
         "hosc.executablePath": {
           "type": "string",
           "default": "",
-          "description": "Path to the built hosc(.exe) CLI used for real diagnostics (`hosc check`). If empty, the extension tries ${workspaceFolder}/tools/bin/hosc(.exe), then falls back to PATH. May be relative to the workspace folder."
+          "description": "Path to hosc. Empty: search the workspace, then PATH."
+        },
+        "hosc.frameworkPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to hosc_framework. Empty: search the workspace, then PATH."
         }
       }
     },
@@ -91,6 +111,14 @@
                 "type": "boolean",
                 "description": "Enable logging of the debug adapter protocol.",
                 "default": false
+              },
+              "hoscExecutable": {
+                "type": "string",
+                "description": "Path to the hosc CLI."
+              },
+              "frameworkExecutable": {
+                "type": "string",
+                "description": "Path to the hosc_framework runner."
               }
             }
           }
@@ -104,6 +132,11 @@
             "stopOnEntry": false
           }
         ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "hosc"
       }
     ]
   },
@@ -120,5 +153,6 @@
   "dependencies": {
     "@vscode/debugadapter": "^1.68.0",
     "@vscode/debugprotocol": "^1.68.0"
-  }
+  },
+  "publisher": "hyggshi"
 }

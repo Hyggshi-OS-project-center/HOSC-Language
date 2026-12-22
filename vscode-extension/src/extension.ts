@@ -41,6 +41,11 @@ export function activate(context: vscode.ExtensionContext) {
                 config.program = '${workspaceFolder}/${fileBasenameNoExtension}.hosc';
             }
 
+            const settings = vscode.workspace.getConfiguration('hosc', folder?.uri);
+            config.workspaceRoot = folder?.uri.fsPath;
+            config.hoscExecutable ||= settings.get<string>('executablePath');
+            config.frameworkExecutable ||= settings.get<string>('frameworkPath');
+
             return config;
         }
     });

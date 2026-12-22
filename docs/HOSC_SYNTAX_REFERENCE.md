@@ -18,7 +18,7 @@ hosc run file.hosc      # compile and run
 ```
 
 - `func main()` is required. Put `package` at the top of the file.
-- Only `func`, `import` and `package` belong at the top level. Other statements there are **never run** (no warning).
+- Only `func`, `import` and `package` belong at the top level. Other statements there are **never run** (warning H208).
 - The `;` is optional.
 
 ## 2. Lexical elements
@@ -210,6 +210,7 @@ Files containing `window(`, `text(`, `loop(`, `on_click(`, `on_key(` and similar
 | H204 | Wrong operand type |
 | H205 / H206 | Unknown function / wrong argument count |
 | H207 | Misplaced `break`/`continue` |
+| H208 | Warning: code outside a `func` |
 | H900 | Internal code generation error |
 
 ## 15. Not available yet

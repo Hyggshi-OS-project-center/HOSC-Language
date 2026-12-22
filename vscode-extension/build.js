@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const extensionDir = __dirname;
-const vsixFile = path.join(extensionDir, 'hosc-debug-0.1.0.vsix');
+const vsixFile = path.join(extensionDir, `hosc-debug-${require('./package.json').version}.vsix`);
 
 console.log('Building HOSC Debug Extension...');
 

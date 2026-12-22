@@ -1,5 +1,6 @@
 #include "hosc_compiler_api.h"
 #include "parser.h"
+#include "lexer.h"
 #include "hosc_type_checker.h"
 
 
@@ -1040,6 +1041,46 @@ HoscCompileResult hosc_compile_memory(
     return result;
 }
 
+/*
+ * Only functions run, so statements outside them are silently dead code.
+ * Scans the unmerged entry file, which keeps line numbers correct with imports.
+ */
+static void warn_dead_top_level(const char* path, HDiagnosticBag* diagnostics) {
+    size_t length = 0;
+    char* source = hosc_read_file(path, &length);
+    const char* text = source;
+    Token* tokens;
+    int i, depth = 0, last_line = 0;
+
+    if (!source) return;
+    if (strncmp(text, "\xEF\xBB\xBF", 3) == 0) text += 3; /* UTF-8 BOM */
+    tokens = lexer_tokenize(text);
+    for (i = 0; tokens && tokens[i].type != TOKEN_EOF; ++i) {
+        TokenType type = tokens[i].type;
+        if (type == TOKEN_LBRACE) {
+            depth++;
+        } else if (type == TOKEN_RBRACE) {
+            depth--;
+        } else if (depth != 0 || type == TOKEN_SEMICOLON) {
+            continue;
+        } else if (type == TOKEN_PACKAGE || type == TOKEN_IMPORT || type == TOKEN_FUNC) {
+            /* Skip the whole declaration line, or the function header up to '{'. */
+            int line = tokens[i].line;
+            while (tokens[i + 1].type != TOKEN_EOF && tokens[i + 1].type != TOKEN_LBRACE &&
+                   (type == TOKEN_FUNC || (tokens[i + 1].line == line && tokens[i + 1].type != TOKEN_SEMICOLON))) {
+                ++i;
+            }
+        } else if (tokens[i].line != last_line) {
+            last_line = tokens[i].line;
+            hosc_diag_bag_add(diagnostics, HOSC_DIAG_WARNING, "H208", path,
+                (HoscSourceSpan){last_line, tokens[i].column, last_line, tokens[i].column + 1},
+                "code outside a func is never run");
+        }
+    }
+    free_tokens(tokens);
+    free(source);
+}
+
 HoscCompileResult hosc_compile_file(const char* path, const HoscCompileOptions* options) {
     HoscCompileResult result;
     char* source;
@@ -1071,6 +1112,7 @@ HoscCompileResult hosc_compile_file(const char* path, const HoscCompileOptions* 
 
     result = hosc_compile_memory(path, source, strlen(source), options);
     free(source);
+    if (result.success) warn_dead_top_level(path, result.diagnostics);
     return result;
 }
 

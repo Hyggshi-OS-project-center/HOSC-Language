@@ -10,8 +10,8 @@ int hosc_cli_command_check(const char* path) {
     options.check_only = true;
 
     result = hosc_compile_file(path, &options);
+    hosc_cli_print_diagnostics(result.diagnostics); /* warnings too */
     if (!result.success) {
-        hosc_cli_print_diagnostics(result.diagnostics);
         hosc_compile_result_free(&result);
         return 1;
     }

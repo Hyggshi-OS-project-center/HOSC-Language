@@ -12,8 +12,8 @@ int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_b
     const char* write_path = NULL;
 
     result = hosc_compile_file(path, NULL);
+    hosc_cli_print_diagnostics(result.diagnostics); /* warnings too */
     if (!result.success) {
-        hosc_cli_print_diagnostics(result.diagnostics);
         hosc_compile_result_free(&result);
         return 1;
     }

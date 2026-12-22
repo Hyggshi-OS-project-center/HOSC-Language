@@ -16,7 +16,7 @@
       "name": "Debug HOSC Program",
       "type": "hosc",
       "request": "launch",
-      "program": "${workspaceFolder}/${fileBasenameNoExtension}.hosc",
+      "program": "${file}",
       "stopOnEntry": false
     }
   ]

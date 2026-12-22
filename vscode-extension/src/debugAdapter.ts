@@ -14,13 +14,16 @@ import {
 import { DebugProtocol } from '@vscode/debugprotocol';
 import * as fs from 'fs';
 import * as path from 'path';
-import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
+import { findTool } from './findTool';
+import { execFile, spawn, ChildProcessWithoutNullStreams } from 'child_process';
 
 interface LaunchRequestArguments extends DebugProtocol.LaunchRequestArguments {
     program: string;
     stopOnEntry?: boolean;
     /** Path to the `hosc` CLI executable. Defaults to build/cmake/bin/hosc[.exe] under the workspace. */
     hoscExecutable?: string;
+    frameworkExecutable?: string;
+    workspaceRoot?: string;
     cwd?: string;
     trace?: boolean;
 }
@@ -49,6 +52,7 @@ export class HOSCDebugSession extends LoggingDebugSession {
     private stopOnEntry: boolean = false;
     private variableHandles = new Handles<string>();
     private hoscExecutable: string = '';
+    private frameworkExecutable: string = '';
     private workingDir: string = '';
     private childProcess?: ChildProcessWithoutNullStreams;
 
@@ -84,10 +88,9 @@ export class HOSCDebugSession extends LoggingDebugSession {
         this.stopOnEntry = args.stopOnEntry || false;
         this.workingDir = args.cwd || path.dirname(this.programPath);
 
-        // build/cmake/bin/hosc[.exe] — theo build.md, CMake ghi executable ra đây
-        const defaultExeName = process.platform === 'win32' ? 'hosc.exe' : 'hosc';
-        this.hoscExecutable = args.hoscExecutable
-            || path.join(this.workingDir, 'build', 'cmake', 'bin', defaultExeName);
+        const root = args.workspaceRoot || this.workingDir;
+        this.hoscExecutable = findTool('hosc', root, args.hoscExecutable);
+        this.frameworkExecutable = findTool('hosc_framework', root, args.frameworkExecutable);
 
         if (!this.programPath) {
             response.success = false;
@@ -102,21 +105,6 @@ export class HOSCDebugSession extends LoggingDebugSession {
             this.sendResponse(response);
             return;
         }
-
-        if (!fs.existsSync(this.hoscExecutable)) {
-            response.success = false;
-            response.message = colorize(
-                `hosc executable not found: ${this.hoscExecutable} — build it first (cmake --build build/cmake) or set "hoscExecutable" in launch.json`,
-                Color.red
-            );
-            this.sendResponse(response);
-            return;
-        }
-
-        this.sendEvent(new OutputEvent(
-            colorize(`▶ ${this.hoscExecutable} run ${this.programPath}\n`, Color.cyan),
-            'console'
-        ));
 
         this.sendResponse(response);
         this.runProgram();
@@ -273,7 +261,18 @@ export class HOSCDebugSession extends LoggingDebugSession {
             // trong continueRequest thay vì ở đây.
         }
 
-        this.childProcess = spawn(this.hoscExecutable, ['run', this.programPath], {
+        // Let the compiler decide: H003 means this is a framework GUI script.
+        execFile(this.hoscExecutable, ['check', this.programPath], { cwd: this.workingDir, timeout: 10000 },
+            (_error, stdout, stderr) => {
+                if (!this.isRunning) { return; }
+                const isFramework = /\bH003\b/.test(`${stdout}${stderr}`);
+                this.spawnRunner(isFramework ? this.frameworkExecutable : this.hoscExecutable);
+            });
+    }
+
+    private spawnRunner(runner: string): void {
+        this.sendEvent(new OutputEvent(colorize(`▶ ${runner} run ${this.programPath}\n`, Color.cyan), 'console'));
+        this.childProcess = spawn(runner, ['run', this.programPath], {
             cwd: this.workingDir
         });
 
@@ -287,7 +286,7 @@ export class HOSCDebugSession extends LoggingDebugSession {
 
         this.childProcess.on('error', (err) => {
             this.sendEvent(new OutputEvent(
-                colorize(`✖ Failed to start hosc: ${err.message}\n`, Color.red),
+                colorize(`✖ Failed to start ${runner}: ${err.message}\n`, Color.red),
                 'console'
             ));
             this.sendEvent(new TerminatedEvent());
