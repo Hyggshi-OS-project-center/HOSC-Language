@@ -39,7 +39,12 @@ typedef enum HOpcode {
     OP_LOOP = 26,
     OP_CALL = 27,
     OP_RETURN = 28,
-    OP_HALT = 29
+    OP_HALT = 29,
+    OP_MOD = 30,
+    OP_ARRAY = 31,
+    OP_APPEND = 32,
+    OP_GET_INDEX = 33,
+    OP_SET_INDEX = 34
 } HOpcode;
 
 typedef enum HBCConstTag {

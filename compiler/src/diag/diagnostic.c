@@ -37,6 +37,12 @@ void hosc_diag_bag_add(
     HoscDiagnostic* item;
     size_t new_capacity;
 
+    if (!bag) return;
+    if (span.line <= 0) span.line = 1;
+    if (span.column <= 0) span.column = 1;
+    if (span.end_line < span.line) span.end_line = span.line;
+    if (span.end_column < span.column) span.end_column = span.column;
+
     if (bag->count == bag->capacity) {
         new_capacity = bag->capacity == 0 ? 4 : bag->capacity * 2;
         item = (HoscDiagnostic*)realloc(bag->items, new_capacity * sizeof(HoscDiagnostic));
@@ -60,6 +66,7 @@ void hosc_diag_bag_add(
 
 bool hosc_diag_has_errors(const HDiagnosticBag* bag) {
     size_t i;
+    if (!bag) return false;
     for (i = 0; i < bag->count; ++i) {
         if (bag->items[i].severity == HOSC_DIAG_ERROR) {
             return true;

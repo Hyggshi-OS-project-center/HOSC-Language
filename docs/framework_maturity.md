@@ -1,6 +1,6 @@
 # Framework Maturity (HOSC)
 
-Last updated: 2026-03-07
+Last updated: 2026-11-06
 
 ## Current Verdict
 
@@ -16,6 +16,9 @@ Framework is now at **"stable core"** level for compiler/runtime pipeline, but *
 - [x] Build toolchain from clean workspace (`tools/build.ps1`)
 - [x] Unified CLI commands (`run`, `build`, `check`, `fmt`, `version`, `--version`)
 - [x] Deterministic lexer failure on bad string input
+- [x] Located lexer diagnostics through the compiler diagnostic bag
+- [x] Mark-sweep collection for VM objects rooted from the stack and native registry
+- [x] Regression coverage for GC roots, bounded source buffers, and duplicate imports
 - [x] Codegen coverage for core statements (`if`, `while`, `for`, `return`, call/expr stmt)
 - [x] Runtime execution for assignment + control flow (`if`, `while`) without silent fallback
 - [x] Typed value flow in executor call/return path (int/float/string)
@@ -61,6 +64,9 @@ Gate covers:
 
 ## Next High-Impact Work
 
-1. Complete GUI event system (hover/down/up/key/focus) with stable per-frame state.
-2. Add multiline editor-grade widget API (`textarea` state model + cursor/selection).
-3. Wire full CI script (`build + unit + quality_gate`) for regression prevention.
+1. Compile framework GUI examples through the main compiler and share its
+   diagnostics and module resolver; today `hosc_framework` still owns a separate
+   parser and execution path.
+2. Complete GUI event system (hover/down/up/key/focus) with stable per-frame state.
+3. Add multiline editor-grade widget API (`textarea` state model + cursor/selection).
+4. Wire full CI script (`build + unit + quality_gate`) for regression prevention.

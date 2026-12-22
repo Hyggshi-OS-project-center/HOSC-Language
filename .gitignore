@@ -37,3 +37,11 @@ hello.hosc
 
 import_test/blue_archive.hosc
 import_test/main.hosc
+
+# NexCode IDE data
+.nexcode
+
+# Downloaded CEF binary distributions
+/third_party/cef_binary_*/
+
+*.zip

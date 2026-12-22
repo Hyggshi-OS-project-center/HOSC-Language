@@ -42,7 +42,7 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
         HOpcode opcode = (HOpcode)(*cursor++);
         uint16_t operand = 0;
 
-        if (opcode > OP_HALT) {
+        if (opcode > OP_SET_INDEX) {
             hvm_set_error(vm, "invalid opcode in bytecode");
             return false;
         }

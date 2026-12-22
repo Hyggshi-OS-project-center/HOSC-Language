@@ -40,6 +40,9 @@ typedef enum {
     AST_CASE,
     AST_WINDOW_STMT,
     AST_TEXT_STMT,
+    AST_ARRAY,
+    AST_INDEX,
+    AST_INDEX_ASSIGN,
     AST_EOF
 } ASTNodeType;
 
@@ -80,6 +83,9 @@ typedef struct ASTNode {
         struct { struct ASTNode *value; } return_stmt;
         struct { struct ASTNode *expression; ASTNodeList *cases; } switch_stmt;
         struct { struct ASTNode *value; struct ASTNode *body; } case_stmt;
+        struct { ASTNodeList *elements; } array;
+        struct { struct ASTNode *object; struct ASTNode *index; } index;
+        struct { struct ASTNode *object; struct ASTNode *index; struct ASTNode *value; } index_assign;
         struct { char *title; } window_stmt;
         struct { struct ASTNode *x; struct ASTNode *y; char *msg; } text_stmt;
         struct { struct ASTNode *package; ASTNodeList *declarations; } program;

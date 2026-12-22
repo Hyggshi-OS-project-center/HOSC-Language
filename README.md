@@ -24,14 +24,20 @@ scripts, and checked-in examples.
 | Runtime | Provides `hosc_runtime_run_file`, `hosc_runtime_run_bytecode`, and embedding helpers. |
 | CLI | Supports `run`, `build`, `check`, `fmt`, `test`, and `version` commands. |
 | Framework | Separate GUI/event runtime for window, text, image, audio, message box, and event-loop demos. |
+| Browser | Optional CEF desktop browser driven by a HOSC entry script (`browser.open(url)`). |
 | Editor tooling | TypeScript LSP server plus VS Code language extension for `.hosc` files. |
 | CI | Windows GitHub Actions workflow builds with MinGW and smoke-tests the CLI. |
 
 Known limits:
 
-- `hosc fmt` currently returns `formatter not implemented in bootstrap build`.
+- `hosc fmt` normalizes indentation to four spaces, trims trailing whitespace,
+  and writes UTF-8-friendly LF line endings. It preserves comments and string
+  contents.
 - `hosc test` currently delegates users to CTest.
-- The framework runtime is separate from the main `hosc -> compiler -> HVM` path.
+- Imports are resolved relative to the importing file and flattened into one
+  compilation unit; module visibility and package isolation are not implemented.
+- The framework runtime still has a separate script parser and execution path;
+  its GUI examples are not yet compiled by the main compiler.
 - Older language reference files under `docs/` may describe features that are
   not fully implemented in the bootstrap compiler yet.
 

@@ -51,6 +51,37 @@ static bool hvm_read_operand_u16(HVM* vm, HCallFrame* frame, const uint8_t* code
     return true;
 }
 
+static bool hvm_is_number(HValue v) { return v.tag == HVAL_INT || v.tag == HVAL_FLOAT; }
+static double hvm_as_double(HValue v) { return v.tag == HVAL_INT ? (double)v.as.integer : v.as.floating; }
+
+static bool hvm_arithmetic(HVM* vm, HOpcode op, HValue left, HValue right, HValue* out) {
+    if (!hvm_is_number(left) || !hvm_is_number(right)) {
+        hvm_set_error(vm, "arithmetic requires numbers");
+        return false;
+    }
+    if ((op == OP_DIV || op == OP_MOD) && hvm_as_double(right) == 0.0) {
+        hvm_set_error(vm, "division by zero");
+        return false;
+    }
+    if (left.tag == HVAL_INT && right.tag == HVAL_INT) {
+        int64_t a = left.as.integer, b = right.as.integer;
+        if (op == OP_SUB) *out = hvm_value_int(a - b);
+        else if (op == OP_MUL) *out = hvm_value_int(a * b);
+        else if (b == -1) *out = hvm_value_int(op == OP_DIV ? (int64_t)(0u - (uint64_t)a) : 0);
+        else *out = hvm_value_int(op == OP_DIV ? a / b : a % b);
+        return true;
+    }
+    if (op == OP_MOD) {
+        hvm_set_error(vm, "% requires integers");
+        return false;
+    }
+    {
+        double a = hvm_as_double(left), b = hvm_as_double(right);
+        *out = hvm_value_float(op == OP_SUB ? a - b : op == OP_MUL ? a * b : a / b);
+    }
+    return true;
+}
+
 static bool hvm_concat_values(HVM* vm, HValue left, HValue right, HValue* out) {
     char left_buf[64], right_buf[64];
     const char *left_text = left_buf, *right_text = right_buf;
@@ -226,7 +257,7 @@ int hvm_interpret_loop(HVM* vm) {
                         return 1;
                     }
                     global_name = vm->loaded_bc->strings[global_symbol->name_string_index].bytes;
-                    native_object = hvm_lookup_native(vm, global_name);
+                    native_object = hvm_find_function_index(vm, global_name) < 0 ? hvm_lookup_native(vm, global_name) : NULL;
                     if (native_object) {
                         if (!hvm_push(vm, hvm_value_object((HObject*)native_object))) {
                             return 1;
@@ -292,63 +323,61 @@ int hvm_interpret_loop(HVM* vm) {
                         if (!hvm_push(vm, hvm_value_int(left.as.integer + right.as.integer))) {
                             return 1;
                         }
+                    } else if (hvm_is_number(left) && hvm_is_number(right)) {
+                        if (!hvm_push(vm, hvm_value_float(hvm_as_double(left) + hvm_as_double(right)))) return 1;
                     } else if (hvm_concat_values(vm, left, right, &value)) {
                         if (!hvm_push(vm, value)) return 1;
                     } else {
-                        hvm_set_error(vm, "ADD requires integers or a string with an integer/string");
+                        hvm_set_error(vm, "ADD requires numbers, or a string with a string/number");
                         return 1;
                     }
                     break;
                 }
 
-                case OP_SUB: {
+                case OP_SUB:
+                case OP_MUL:
+                case OP_DIV:
+                case OP_MOD: {
                     HValue right;
                     HValue left;
-                    if (!hvm_pop(vm, &right) || !hvm_pop(vm, &left)) {
-                        return 1;
-                    }
-                    if (left.tag == HVAL_INT && right.tag == HVAL_INT) {
-                        if (!hvm_push(vm, hvm_value_int(left.as.integer - right.as.integer))) {
-                            return 1;
-                        }
-                    } else {
-                        hvm_set_error(vm, "SUB currently supports integers only");
+                    if (!hvm_pop(vm, &right) || !hvm_pop(vm, &left) ||
+                        !hvm_arithmetic(vm, opcode, left, right, &value) || !hvm_push(vm, value)) {
                         return 1;
                     }
                     break;
                 }
 
-                case OP_MUL: {
-                    HValue right;
-                    HValue left;
-                    if (!hvm_pop(vm, &right) || !hvm_pop(vm, &left)) {
-                        return 1;
-                    }
-                    if (left.tag == HVAL_INT && right.tag == HVAL_INT) {
-                        if (!hvm_push(vm, hvm_value_int(left.as.integer * right.as.integer))) {
-                            return 1;
-                        }
-                    } else {
-                        hvm_set_error(vm, "MUL currently supports integers only");
-                        return 1;
-                    }
+                case OP_ARRAY: {
+                    HArrayObject* array = hvm_array_new(vm);
+                    if (!array) { hvm_set_error(vm, "failed to allocate array"); return 1; }
+                    if (!hvm_push(vm, hvm_value_object((HObject*)array))) return 1;
                     break;
                 }
 
-                case OP_DIV: {
-                    HValue right;
-                    HValue left;
-                    if (!hvm_pop(vm, &right) || !hvm_pop(vm, &left)) {
+                case OP_APPEND:
+                case OP_GET_INDEX:
+                case OP_SET_INDEX: {
+                    HValue item, index, target;
+                    HArrayObject* array;
+                    if (opcode != OP_GET_INDEX && !hvm_pop(vm, &item)) return 1;
+                    if (opcode != OP_APPEND && !hvm_pop(vm, &index)) return 1;
+                    if (!hvm_pop(vm, &target)) return 1;
+                    if (target.tag != HVAL_OBJ || !target.as.object || target.as.object->kind != HOBJ_ARRAY) {
+                        hvm_set_error(vm, "only arrays can be indexed");
                         return 1;
                     }
-                    if (left.tag == HVAL_INT && right.tag == HVAL_INT && right.as.integer != 0) {
-                        if (!hvm_push(vm, hvm_value_int(left.as.integer / right.as.integer))) {
-                            return 1;
-                        }
-                    } else {
-                        hvm_set_error(vm, "DIV currently supports nonzero integers only");
+                    array = (HArrayObject*)target.as.object;
+                    if (opcode == OP_APPEND) {
+                        if (!hvm_array_push(array, &item)) { hvm_set_error(vm, "out of memory"); return 1; }
+                        if (!hvm_push(vm, target)) return 1;
+                        break;
+                    }
+                    if (index.tag != HVAL_INT || index.as.integer < 0 || (uint64_t)index.as.integer >= array->count) {
+                        hvm_set_error(vm, "array index out of range or not an int");
                         return 1;
                     }
+                    if (opcode == OP_SET_INDEX) array->items[index.as.integer] = item;
+                    else if (!hvm_push(vm, array->items[index.as.integer])) return 1;
                     break;
                 }
 
@@ -486,11 +515,12 @@ int hvm_interpret_loop(HVM* vm) {
                     if (!hvm_pop(vm, &value)) {
                         return 1;
                     }
-                    if (value.tag != HVAL_INT) {
-                        hvm_set_error(vm, "NEGATE currently supports integers only");
+                    if (!hvm_is_number(value)) {
+                        hvm_set_error(vm, "NEGATE requires a number");
                         return 1;
                     }
-                    if (!hvm_push(vm, hvm_value_int(-value.as.integer))) {
+                    if (!hvm_push(vm, value.tag == HVAL_INT ? hvm_value_int(-value.as.integer)
+                                                            : hvm_value_float(-value.as.floating))) {
                         return 1;
                     }
                     break;

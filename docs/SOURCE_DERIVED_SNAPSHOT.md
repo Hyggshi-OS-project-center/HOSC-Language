@@ -69,7 +69,7 @@ Observed behavior from the checked-in bootstrap binary:
 - `hosc check <file>` works for supported bootstrap input
 - `hosc build <file>` writes `<file>.hbc`
 - `hosc run <file>` compiles in memory and executes on HVM
-- `hosc fmt <file>` is a stub and currently fails with `formatter not implemented in bootstrap build`
+- `hosc fmt <file>` normalizes indentation, trailing whitespace, and line endings
 - `hosc test` is a stub and currently tells the user to use CTest
 - `hosc --version` is not supported by the current `main.c`
 - `hosc build -o ...` is not supported by the current `main.c`

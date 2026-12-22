@@ -1,0 +1,7 @@
+package main
+func main(){
+    print("brace { stays in string }")
+    if(true){
+        print("nested")
+    }
+}

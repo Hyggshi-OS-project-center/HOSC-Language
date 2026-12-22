@@ -17,7 +17,7 @@ Commands from `cli/hosc/src/main.c` and `cli/hosc/src/cli_output.c`:
 | `hosc run <file.hosc> [-o out.hbc] [--keep]` | Implemented | Compiles source and runs bytecode through the runtime. `-o` writes bytecode to a chosen file. `--keep` writes `<source>.hbc`. |
 | `hosc build <file.hosc>` | Implemented | Compiles source and writes `<source>.hbc`. |
 | `hosc check <file.hosc>` | Implemented | Runs compilation in check-only mode and prints diagnostics on failure. |
-| `hosc fmt <file.hosc>` | Stub | Returns `formatter not implemented in bootstrap build`. |
+| `hosc fmt <file.hosc> [--check] [-o output.hosc]` | Implemented | Normalizes indentation, trims trailing whitespace, and emits LF line endings. `--check` reports noncanonical input without writing it. |
 | `hosc test` | Stub | Returns `use CTest for the bootstrap build`. |
 | `hosc version` | Implemented | Prints `HOSC 0.2.0`. |
 

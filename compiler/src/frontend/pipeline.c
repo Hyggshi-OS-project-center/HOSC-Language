@@ -31,11 +31,24 @@ typedef struct HbcEmitter {
     size_t function_start;
 } HbcEmitter;
 
+typedef struct LoopContext LoopContext;
+
 typedef struct FunctionContext {
     ASTNode* function;
     const char* names[256];
-    uint16_t count;
+    uint16_t count;      /* names currently visible */
+    uint16_t max_count;  /* slots the frame must reserve */
+    LoopContext* loop; /* innermost loop or switch */
 } FunctionContext;
+
+struct LoopContext {
+    LoopContext* parent;
+    int is_switch;
+    size_t breaks[256];
+    size_t break_count;
+    size_t continues[256];
+    size_t continue_count;
+};
 
 static char* hosc_read_file(const char* path, size_t* out_length) {
     FILE* file;
@@ -302,6 +315,7 @@ static char* resolve_imports_recursive(const char* path, PathList* active, PathL
     if (!dir) goto fail;
 
     cursor = source;
+    if (strncmp(cursor, "\xEF\xBB\xBF", 3) == 0) cursor += 3; /* UTF-8 BOM */
     while (*cursor) {
         const char* line_end = cursor;
         size_t line_len;
@@ -336,7 +350,8 @@ static char* resolve_imports_recursive(const char* path, PathList* active, PathL
             free(module_path);
             free(full_path);
             free(line);
-            if (!sb_append(&out, imported)) {
+            /* A module without a trailing newline must not merge with what follows. */
+            if (!sb_append(&out, imported) || !sb_append_n(&out, "\n", 1)) {
                 free(imported);
                 goto fail;
             }
@@ -507,8 +522,8 @@ static int emit_indexed(HbcEmitter* e, HOpcode op, int index) {
 static int find_local(FunctionContext* ctx, const char* name) {
     size_t i;
     if (!ctx || !name) return -1;
-    for (i = 0; i < ctx->count; ++i) {
-        if (ctx->names[i] && strcmp(ctx->names[i], name) == 0) return (int)i;
+    for (i = ctx->count; i > 0; --i) { /* innermost declaration wins */
+        if (ctx->names[i - 1] && strcmp(ctx->names[i - 1], name) == 0) return (int)(i - 1);
     }
     return -1;
 }
@@ -526,6 +541,27 @@ static int compile_call(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr) {
         argc++;
     }
     return emit_indexed(e, OP_CALL, argc);
+}
+
+static int add_local(FunctionContext* ctx, const char* name) {
+    if (ctx->count >= 256) return -1;
+    ctx->names[ctx->count++] = name;
+    if (ctx->count > ctx->max_count) ctx->max_count = ctx->count;
+    return ctx->count - 1;
+}
+
+/* a && b, a || b: short-circuit, result is always a bool. */
+static int compile_logical(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr) {
+    int is_or = expr->data.binary_op.op == TOKEN_OR;
+    size_t shortcut, end;
+    if (!compile_expression(e, ctx, expr->data.binary_op.left)) return 0;
+    if (is_or && !emit_op(e, OP_NOT)) return 0;
+    if (!emit_jump(e, OP_JUMP_IF_FALSE, &shortcut) ||
+        !compile_expression(e, ctx, expr->data.binary_op.right) ||
+        !emit_op(e, OP_NOT) || !emit_op(e, OP_NOT) ||
+        !emit_jump(e, OP_JUMP, &end) || !patch_jump(e, shortcut, e->code_len) ||
+        !emit_op(e, is_or ? OP_TRUE : OP_FALSE)) return 0;
+    return patch_jump(e, end, e->code_len);
 }
 
 static int compile_expression(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr) {
@@ -547,6 +583,18 @@ static int compile_expression(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr
             index = find_local(ctx, expr->data.identifier.name);
             if (index >= 0) return emit_indexed(e, OP_GET_LOCAL, index);
             return emit_op(e, OP_NIL);
+        case AST_ARRAY: {
+            ASTNodeList* item;
+            /* Append one at a time so long literals do not fill the VM stack. */
+            if (!emit_op(e, OP_ARRAY)) return 0;
+            for (item = expr->data.array.elements; item; item = item->next) {
+                if (!compile_expression(e, ctx, item->node) || !emit_op(e, OP_APPEND)) return 0;
+            }
+            return 1;
+        }
+        case AST_INDEX:
+            return compile_expression(e, ctx, expr->data.index.object) &&
+                   compile_expression(e, ctx, expr->data.index.index) && emit_op(e, OP_GET_INDEX);
         case AST_CALL_EXPR:
             return compile_call(e, ctx, expr);
         case AST_UNARY_OP:
@@ -555,6 +603,8 @@ static int compile_expression(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr
             if (expr->data.unary_op.op == TOKEN_BANG) return emit_op(e, OP_NOT);
             return emit_op(e, OP_NIL);
         case AST_BINARY_OP:
+            if (expr->data.binary_op.op == TOKEN_AND || expr->data.binary_op.op == TOKEN_OR)
+                return compile_logical(e, ctx, expr);
             if (!compile_expression(e, ctx, expr->data.binary_op.left)) return 0;
             if (!compile_expression(e, ctx, expr->data.binary_op.right)) return 0;
             switch (expr->data.binary_op.op) {
@@ -562,6 +612,7 @@ static int compile_expression(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr
                 case TOKEN_MINUS: return emit_op(e, OP_SUB);
                 case TOKEN_STAR: return emit_op(e, OP_MUL);
                 case TOKEN_SLASH: return emit_op(e, OP_DIV);
+                case TOKEN_PERCENT: return emit_op(e, OP_MOD);
                 case TOKEN_EQUAL_EQUAL: return emit_op(e, OP_EQ);
                 case TOKEN_BANG_EQUAL: return emit_op(e, OP_NE);
                 case TOKEN_LESS: return emit_op(e, OP_LT);
@@ -579,10 +630,13 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
 
 static int compile_block(HbcEmitter* e, FunctionContext* ctx, ASTNode* block) {
     ASTNodeList* cur;
+    uint16_t visible;
     if (!block || block->type != AST_BLOCK) return 0;
+    visible = ctx->count;
     for (cur = block->data.block.statements; cur; cur = cur->next) {
         if (!compile_statement(e, ctx, cur->node)) return 0;
     }
+    ctx->count = visible;
     return 1;
 }
 
@@ -593,15 +647,11 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
         case AST_BLOCK:
             return compile_block(e, ctx, stmt);
         case AST_VARIABLE_DECLARATION: {
+            /* The initializer is compiled before the new name becomes visible. */
             int slot;
-            if (ctx->count >= 256) return 0;
-            slot = find_local(ctx, stmt->data.variable_declaration.identifier);
-            if (slot < 0) {
-                slot = ctx->count;
-                ctx->names[ctx->count++] = stmt->data.variable_declaration.identifier;
-            }
             if (!compile_expression(e, ctx, stmt->data.variable_declaration.value)) return 0;
-            if (!emit_indexed(e, OP_SET_LOCAL, slot)) return 0;
+            slot = add_local(ctx, stmt->data.variable_declaration.identifier);
+            if (slot < 0 || !emit_indexed(e, OP_SET_LOCAL, slot)) return 0;
             return emit_op(e, OP_POP);
         }
         case AST_ASSIGNMENT: {
@@ -610,6 +660,10 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
             if (!emit_indexed(e, OP_SET_LOCAL, slot)) return 0;
             return emit_op(e, OP_POP);
         }
+        case AST_INDEX_ASSIGN:
+            return compile_expression(e, ctx, stmt->data.index_assign.object) &&
+                   compile_expression(e, ctx, stmt->data.index_assign.index) &&
+                   compile_expression(e, ctx, stmt->data.index_assign.value) && emit_op(e, OP_SET_INDEX);
         case AST_PRINT_STATEMENT:
             print_index = add_global(e->bc, "print");
             if (!emit_indexed(e, OP_GET_GLOBAL, print_index)) return 0;
@@ -635,22 +689,44 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
             }
             return 1;
         }
+        case AST_WHILE:
         case AST_FOR: {
-            size_t loop_start;
-            size_t exit_jump;
-            size_t loop_jump;
+            int is_for = stmt->type == AST_FOR;
+            ASTNode* cond = is_for ? stmt->data.for_stmt.condition : stmt->data.while_stmt.condition;
+            ASTNode* body = is_for ? stmt->data.for_stmt.body : stmt->data.while_stmt.body;
+            LoopContext loop;
+            uint16_t visible = ctx->count;
+            size_t loop_start, exit_jump = 0, loop_jump, continue_target, i;
+            int ok;
 
-            if (stmt->data.for_stmt.init && !compile_statement(e, ctx, stmt->data.for_stmt.init)) return 0;
+            memset(&loop, 0, sizeof(loop));
+            loop.parent = ctx->loop;
+            if (is_for && stmt->data.for_stmt.init && !compile_statement(e, ctx, stmt->data.for_stmt.init)) return 0;
             loop_start = e->code_len;
-            if (stmt->data.for_stmt.condition) {
-                if (!compile_expression(e, ctx, stmt->data.for_stmt.condition) ||
-                    !emit_jump(e, OP_JUMP_IF_FALSE, &exit_jump)) return 0;
-            }
-            if (!compile_block(e, ctx, stmt->data.for_stmt.body)) return 0;
-            if (stmt->data.for_stmt.update && !compile_statement(e, ctx, stmt->data.for_stmt.update)) return 0;
+            if (cond && (!compile_expression(e, ctx, cond) || !emit_jump(e, OP_JUMP_IF_FALSE, &exit_jump))) return 0;
+            ctx->loop = &loop;
+            ok = compile_block(e, ctx, body);
+            ctx->loop = loop.parent;
+            if (!ok) return 0;
+            continue_target = e->code_len;
+            if (is_for && stmt->data.for_stmt.update && !compile_statement(e, ctx, stmt->data.for_stmt.update)) return 0;
             if (!emit_jump(e, OP_JUMP, &loop_jump) || !patch_jump(e, loop_jump, loop_start)) return 0;
-            if (stmt->data.for_stmt.condition && !patch_jump(e, exit_jump, e->code_len)) return 0;
+            if (cond && !patch_jump(e, exit_jump, e->code_len)) return 0;
+            for (i = 0; i < loop.break_count; ++i) if (!patch_jump(e, loop.breaks[i], e->code_len)) return 0;
+            for (i = 0; i < loop.continue_count; ++i) if (!patch_jump(e, loop.continues[i], continue_target)) return 0;
+            ctx->count = visible;
             return 1;
+        }
+        case AST_BREAK: {
+            LoopContext* loop = ctx->loop;
+            if (!loop || loop->break_count >= 256) return 0;
+            return emit_jump(e, OP_JUMP, &loop->breaks[loop->break_count++]);
+        }
+        case AST_CONTINUE: {
+            LoopContext* loop = ctx->loop;
+            while (loop && loop->is_switch) loop = loop->parent;
+            if (!loop || loop->continue_count >= 256) return 0;
+            return emit_jump(e, OP_JUMP, &loop->continues[loop->continue_count++]);
         }
         case AST_RETURN:
             if (stmt->data.return_stmt.value) {
@@ -665,12 +741,16 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
             size_t end_count = 0;
             size_t end_cap = 0;
             ASTNode* default_body = NULL;
-            int switch_slot;
-            if (ctx->count >= 256) return 0;
-            switch_slot = ctx->count++;
-            ctx->names[switch_slot] = "<switch>";
+            LoopContext loop;
+            uint16_t visible = ctx->count;
+            int switch_slot = add_local(ctx, "<switch>");
+            if (switch_slot < 0) return 0;
+            memset(&loop, 0, sizeof(loop));
+            loop.parent = ctx->loop;
+            loop.is_switch = 1;
             if (!compile_expression(e, ctx, stmt->data.switch_stmt.expression) ||
                 !emit_indexed(e, OP_SET_LOCAL, switch_slot) || !emit_op(e, OP_POP)) return 0;
+            ctx->loop = &loop; /* break leaves the switch */
             for (item = stmt->data.switch_stmt.cases; item; item = item->next) {
                 ASTNode* case_node = item->node;
                 size_t next_case;
@@ -689,6 +769,9 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
             }
             if (default_body && !compile_block(e, ctx, default_body)) { free(end_jumps); return 0; }
             for (size_t i = 0; i < end_count; ++i) if (!patch_jump(e, end_jumps[i], e->code_len)) { free(end_jumps); return 0; }
+            for (size_t i = 0; i < loop.break_count; ++i) if (!patch_jump(e, loop.breaks[i], e->code_len)) { free(end_jumps); return 0; }
+            ctx->loop = loop.parent;
+            ctx->count = visible;
             free(end_jumps);
             return 1;
         }
@@ -785,16 +868,16 @@ static HBytecode* hosc_build_ast_bytecode(ASTNode* ast) {
         memset(&ctx, 0, sizeof(ctx));
         ctx.function = fn;
         ctx.count = 1; /* Slot zero holds the callee. */
+        ctx.max_count = 1;
         for (param = 0; param < fn->data.function.param_count; ++param) {
-            ctx.names[ctx.count++] = fn->data.function.params[param];
+            if (add_local(&ctx, fn->data.function.params[param]) < 0) goto fail;
         }
         bc->functions[i].code_offset = (uint32_t)start;
         e.function_start = start;
         if (!compile_block(&e, &ctx, fn->data.function.body)) goto fail;
-        if (e.code_len == start || e.code[e.code_len - 1] != (uint8_t)OP_RETURN) {
-            if (!emit_op(&e, OP_NIL) || !emit_op(&e, OP_RETURN)) goto fail;
-        }
-        bc->functions[i].local_count = ctx.count;
+        /* Always emit: jumps may target the end of the function. */
+        if (!emit_op(&e, OP_NIL) || !emit_op(&e, OP_RETURN)) goto fail;
+        bc->functions[i].local_count = ctx.max_count;
         bc->functions[i].code_size = (uint32_t)(e.code_len - start);
     }
 
@@ -838,8 +921,7 @@ HoscCompileResult hosc_compile_memory(
     HoscCompileResult result;
     HDiagnosticBag* diagnostics;
     ASTNode* ast;
-    (void)display_path;
-    (void)length;
+    char* source_copy = NULL;
     (void)options;
 
     result.success = false;
@@ -852,16 +934,27 @@ HoscCompileResult hosc_compile_memory(
     hosc_diag_bag_init(diagnostics);
     result.diagnostics = diagnostics;
 
-    if (!source || !strstr(source, "func main")) {
+    if (!source) {
         hosc_diag_bag_add(
             diagnostics,
             HOSC_DIAG_ERROR,
             "H001",
             display_path,
             (HoscSourceSpan){1, 1, 1, 1},
-            "compiler expected a 'func main()' entry point");
+            "source buffer is null");
         return result;
     }
+
+    if (length == 0) length = strlen(source);
+    source_copy = (char*)malloc(length + 1);
+    if (!source_copy) {
+        hosc_diag_bag_add(diagnostics, HOSC_DIAG_ERROR, "H900", display_path,
+            (HoscSourceSpan){1, 1, 1, 1}, "failed to allocate source buffer");
+        return result;
+    }
+    memcpy(source_copy, source, length);
+    source_copy[length] = '\0';
+    source = source_copy;
 
     if (hosc_looks_like_framework_script(source)) {
         hosc_diag_bag_add(
@@ -871,6 +964,7 @@ HoscCompileResult hosc_compile_memory(
             display_path,
             (HoscSourceSpan){1, 1, 1, 1},
             "detected framework GUI script. Run it with the platform-native framework/bin/hosc_framework executable");
+        free(source_copy);
         return result;
     }
 
@@ -881,7 +975,10 @@ HoscCompileResult hosc_compile_memory(
         const char* code = "H002";
         parser_get_last_error_span(&err_line, &err_col, &err_end_line, &err_end_col);
         if (parse_error) {
-            if (strstr(parse_error, "unknown function")) {
+            if (strstr(parse_error, "unterminated") || strstr(parse_error, "literal overflow") ||
+                strstr(parse_error, "invalid float") || strstr(parse_error, "tokenization failed")) {
+                code = "H101";
+            } else if (strstr(parse_error, "unknown function")) {
                 code = "H205";
             } else if (strstr(parse_error, "unknown keyword") || strstr(parse_error, "unexpected")) {
                 code = "H104";
@@ -895,16 +992,39 @@ HoscCompileResult hosc_compile_memory(
             display_path,
             (HoscSourceSpan){err_line, err_col, err_end_line, err_end_col},
             parse_error ? parse_error : "parse failed");
+        free(source_copy);
         return result;
+    }
+
+    {
+        ASTNodeList* declaration;
+        int has_main = 0;
+        for (declaration = ast->data.program.declarations; declaration; declaration = declaration->next) {
+            ASTNode* node = declaration->node;
+            if (node && node->type == AST_FUNCTION && node->data.function.name &&
+                strcmp(node->data.function.name, "main") == 0) {
+                has_main = 1;
+                break;
+            }
+        }
+        if (!has_main) {
+            hosc_diag_bag_add(diagnostics, HOSC_DIAG_ERROR, "H001", display_path,
+                (HoscSourceSpan){1, 1, 1, 1}, "compiler expected a 'func main()' entry point");
+            ast_release_arena();
+            free(source_copy);
+            return result;
+        }
     }
 
     if (!hosc_type_check(ast, diagnostics, display_path)) {
         ast_release_arena();
+        free(source_copy);
         return result;
     }
 
     result.bytecode = hosc_build_ast_bytecode(ast);
     ast_release_arena();
+    free(source_copy);
     if (!result.bytecode) {
         hosc_diag_bag_add(
             diagnostics,

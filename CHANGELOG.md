@@ -4,6 +4,21 @@ All notable source-derived project changes should be documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- `while`, `break`, `continue` were silently ignored by the bytecode emitter.
+- `%`, `&&`, `||` failed to compile; float arithmetic failed at runtime.
+- String `==`/`!=` compared object identity instead of content.
+- Inner-block variables overwrote outer ones; `switch` bodies were not type-checked.
+- Jumps to the end of a function could fail at runtime.
+- Unrecognized statements were silently skipped; they are now errors.
+- UTF-8 BOM and missing trailing newlines in imported files.
+
+### Added
+
+- Arrays: literals, indexing, index assignment, `len`, `push`, `pop`, with GC support.
+- `OP_MOD` opcode, diagnostic `H207`, language feature regression test.
+
 ### Documentation
 
 - Rebuilt the root README around the current compiler, VM, runtime, CLI,

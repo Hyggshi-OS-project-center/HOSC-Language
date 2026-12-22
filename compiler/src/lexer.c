@@ -12,6 +12,22 @@
 #include "token.h"
 #include "lexer.h"
 
+static char g_lexer_error[256];
+static int g_lexer_error_line = 1;
+static int g_lexer_error_column = 1;
+
+static void lexer_set_error(int line, int column, const char* message) {
+    g_lexer_error_line = line > 0 ? line : 1;
+    g_lexer_error_column = column > 0 ? column : 1;
+    snprintf(g_lexer_error, sizeof(g_lexer_error), "%s", message ? message : "lexing failed");
+}
+
+const char *lexer_get_last_error(void) { return g_lexer_error[0] ? g_lexer_error : NULL; }
+void lexer_get_last_error_span(int *line, int *column) {
+    if (line) *line = g_lexer_error_line;
+    if (column) *column = g_lexer_error_column;
+}
+
 static char *dup_range(const char *start, size_t len) {
     char *s = (char *)malloc(len + 1);
     if (!s) return NULL;
@@ -63,10 +79,12 @@ Token* lexer_tokenize(const char* source) {
     int col = 1;
 
     if (!source) return NULL;
+    g_lexer_error[0] = '\0';
     tokens = (Token *)calloc(cap, sizeof(Token));
     if (!tokens) return NULL;
 
     p = source;
+    if (strncmp(p, "\xEF\xBB\xBF", 3) == 0) p += 3; /* UTF-8 BOM */
     while (*p) {
         int tok_line;
         int tok_col;
@@ -195,7 +213,7 @@ Token* lexer_tokenize(const char* source) {
             }
 
             if (*p != '`') {
-                fprintf(stderr, "Lexer error (%d:%d): unterminated raw string literal\n", tok_line, tok_col);
+                lexer_set_error(tok_line, tok_col, "unterminated raw string literal");
                 free(str_buf);
                 free_partial_tokens(tokens, count);
                 return NULL;
@@ -272,7 +290,7 @@ Token* lexer_tokenize(const char* source) {
             }
 
             if (*p != '"') {
-                fprintf(stderr, "Lexer error (%d:%d): unterminated string literal\n", tok_line, tok_col);
+                lexer_set_error(tok_line, tok_col, "unterminated string literal");
                 free(str_buf);
                 free_partial_tokens(tokens, count);
                 return NULL;
@@ -356,13 +374,13 @@ Token* lexer_tokenize(const char* source) {
                 errno = 0;
                 fval = strtod(tmp, &endptr);
                 if (errno == ERANGE) {
-                    fprintf(stderr, "Lexer error (%d:%d): float literal overflow\n", tok_line, tok_col);
+                    lexer_set_error(tok_line, tok_col, "float literal overflow");
                     free(tmp);
                     free_partial_tokens(tokens, count);
                     return NULL;
                 }
                 if (!endptr || *endptr != '\0') {
-                    fprintf(stderr, "Lexer error (%d:%d): invalid float literal\n", tok_line, tok_col);
+                    lexer_set_error(tok_line, tok_col, "invalid float literal");
                     free(tmp);
                     free_partial_tokens(tokens, count);
                     return NULL;
@@ -377,7 +395,7 @@ Token* lexer_tokenize(const char* source) {
                 errno = 0;
                 val = strtol(tmp, &endptr, 10);
                 if (errno == ERANGE || !endptr || *endptr != '\0' || val > INT_MAX || val < INT_MIN) {
-                    fprintf(stderr, "Lexer error (%d:%d): integer literal overflow\n", tok_line, tok_col);
+                    lexer_set_error(tok_line, tok_col, "integer literal overflow");
                     free(tmp);
                     free_partial_tokens(tokens, count);
                     return NULL;
@@ -512,7 +530,7 @@ Token* lexer_tokenize(const char* source) {
                         }
                     }
                     if (!*p) {
-                        fprintf(stderr, "Lexer error (%d:%d): unterminated block comment\n", tok_line, tok_col);
+                        lexer_set_error(tok_line, tok_col, "unterminated block comment");
                         free_partial_tokens(tokens, count);
                         return NULL;
                     }

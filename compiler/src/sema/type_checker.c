@@ -16,6 +16,8 @@ typedef struct SemaContext {
     HDiagnosticBag *diagnostics;
     const char *file_path;
     bool has_errors;
+    int loop_depth;
+    int switch_depth;
 } SemaContext;
 
 static HoscSourceSpan node_span(ASTNode *node) {
@@ -110,8 +112,27 @@ static HoscType check_expression(SemaContext *ctx, ASTNode *node) {
                 return TYPE_BOOL;
             }
 
+            if (op == TOKEN_AND || op == TOKEN_OR) return TYPE_BOOL;
+
             return TYPE_INT;
         }
+
+        case AST_UNARY_OP: {
+            HoscType operand = check_expression(ctx, node->data.unary_op.operand);
+            if (operand == TYPE_ERROR) return TYPE_ERROR;
+            return node->data.unary_op.op == TOKEN_BANG ? TYPE_BOOL : operand;
+        }
+
+        case AST_ARRAY: {
+            ASTNodeList *item;
+            for (item = node->data.array.elements; item; item = item->next) check_expression(ctx, item->node);
+            return TYPE_ANY;
+        }
+
+        case AST_INDEX:
+            check_expression(ctx, node->data.index.object);
+            check_expression(ctx, node->data.index.index);
+            return TYPE_ANY;
 
         case AST_CALL_EXPR: {
             const char *callee = node->data.call_expr.callee;
@@ -145,7 +166,8 @@ static HoscType check_expression(SemaContext *ctx, ASTNode *node) {
                 return TYPE_ERROR;
             }
 
-            if (sym->kind == SYMBOL_FUNC && sym->param_count != arg_count) {
+            if ((sym->kind == SYMBOL_FUNC || strcmp(callee, "len") == 0 || strcmp(callee, "push") == 0 ||
+                 strcmp(callee, "pop") == 0) && sym->param_count != arg_count) {
                 char msg[256];
                 snprintf(msg, sizeof(msg), "function '%s' expects %zu arguments, but %zu were provided",
                     callee, sym->param_count, arg_count);
@@ -221,6 +243,12 @@ static void check_statement(SemaContext *ctx, ASTNode *node) {
             break;
         }
 
+        case AST_INDEX_ASSIGN:
+            check_expression(ctx, node->data.index_assign.object);
+            check_expression(ctx, node->data.index_assign.index);
+            check_expression(ctx, node->data.index_assign.value);
+            break;
+
         case AST_PRINT_STATEMENT:
             check_expression(ctx, node->data.print_statement.expression);
             break;
@@ -239,7 +267,9 @@ static void check_statement(SemaContext *ctx, ASTNode *node) {
 
         case AST_WHILE:
             check_expression(ctx, node->data.while_stmt.condition);
+            ctx->loop_depth++;
             check_statement(ctx, node->data.while_stmt.body);
+            ctx->loop_depth--;
             break;
 
         case AST_FOR: {
@@ -248,11 +278,34 @@ static void check_statement(SemaContext *ctx, ASTNode *node) {
             if (node->data.for_stmt.init) check_statement(ctx, node->data.for_stmt.init);
             if (node->data.for_stmt.condition) check_expression(ctx, node->data.for_stmt.condition);
             if (node->data.for_stmt.update) check_statement(ctx, node->data.for_stmt.update);
+            ctx->loop_depth++;
             if (node->data.for_stmt.body) check_statement(ctx, node->data.for_stmt.body);
+            ctx->loop_depth--;
             ctx->current_scope = for_scope->parent;
             hosc_symbol_table_free(for_scope);
             break;
         }
+
+        case AST_SWITCH: {
+            ASTNodeList *item;
+            check_expression(ctx, node->data.switch_stmt.expression);
+            ctx->switch_depth++;
+            for (item = node->data.switch_stmt.cases; item != NULL; item = item->next) {
+                if (item->node->data.case_stmt.value) check_expression(ctx, item->node->data.case_stmt.value);
+                check_statement(ctx, item->node->data.case_stmt.body);
+            }
+            ctx->switch_depth--;
+            break;
+        }
+
+        case AST_BREAK:
+        case AST_CONTINUE:
+            if (ctx->loop_depth == 0 && (node->type == AST_CONTINUE || ctx->switch_depth == 0)) {
+                hosc_diag_bag_add(ctx->diagnostics, HOSC_DIAG_ERROR, "H207", ctx->file_path, node_span(node),
+                    node->type == AST_BREAK ? "'break' outside of a loop or switch" : "'continue' outside of a loop");
+                ctx->has_errors = true;
+            }
+            break;
 
         case AST_RETURN:
             if (node->data.return_stmt.value) {
@@ -271,6 +324,7 @@ static void register_builtins(SymbolTable *scope) {
     hosc_symbol_table_define(scope, "window.create", SYMBOL_BUILTIN, TYPE_VOID, true, 2, 0, 0);
     hosc_symbol_table_define(scope, "audio.play", SYMBOL_BUILTIN, TYPE_VOID, true, 1, 0, 0);
     hosc_symbol_table_define(scope, "text.create", SYMBOL_BUILTIN, TYPE_VOID, true, 3, 0, 0);
+    hosc_symbol_table_define(scope, "browser.open", SYMBOL_BUILTIN, TYPE_VOID, true, 1, 0, 0);
 }
 
 bool hosc_type_check(ASTNode *ast, HDiagnosticBag *diagnostics, const char *file_path) {
@@ -284,6 +338,8 @@ bool hosc_type_check(ASTNode *ast, HDiagnosticBag *diagnostics, const char *file
     ctx.diagnostics = diagnostics;
     ctx.file_path = file_path ? file_path : "";
     ctx.has_errors = false;
+    ctx.loop_depth = 0;
+    ctx.switch_depth = 0;
 
     register_builtins(ctx.global_scope);
 
@@ -304,6 +360,11 @@ bool hosc_type_check(ASTNode *ast, HDiagnosticBag *diagnostics, const char *file
                 }
             }
         }
+
+        /* Registered after user functions, so an existing func len/push/pop still wins. */
+        hosc_symbol_table_define(ctx.global_scope, "len", SYMBOL_BUILTIN, TYPE_INT, true, 1, 0, 0);
+        hosc_symbol_table_define(ctx.global_scope, "push", SYMBOL_BUILTIN, TYPE_VOID, true, 2, 0, 0);
+        hosc_symbol_table_define(ctx.global_scope, "pop", SYMBOL_BUILTIN, TYPE_ANY, true, 1, 0, 0);
 
         /* Pass 2: Function Bodies */
         for (decl = ast->data.program.declarations; decl != NULL; decl = decl->next) {

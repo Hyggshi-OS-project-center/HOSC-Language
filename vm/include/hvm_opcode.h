@@ -35,6 +35,11 @@ static inline const char* hvm_opcode_name(HOpcode opcode) {
         case OP_CALL: return "OP_CALL";
         case OP_RETURN: return "OP_RETURN";
         case OP_HALT: return "OP_HALT";
+        case OP_MOD: return "OP_MOD";
+        case OP_ARRAY: return "OP_ARRAY";
+        case OP_APPEND: return "OP_APPEND";
+        case OP_GET_INDEX: return "OP_GET_INDEX";
+        case OP_SET_INDEX: return "OP_SET_INDEX";
         default: return "OP_UNKNOWN";
     }
 }

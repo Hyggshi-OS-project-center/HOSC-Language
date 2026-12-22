@@ -1,5 +1,7 @@
 #include "hvm_api.h"
 #include "hvm_loader.h"
+#include "hvm_object.h"
+#include "hosc_compiler_api.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -175,6 +177,87 @@ static int test_parser_depth_limit(void) {
     return expect_true(parser_get_last_error() != NULL, "parser should set error diagnostic on max depth limit");
 }
 
+static int test_gc_preserves_roots_and_reclaims_garbage(void) {
+    HVM* vm = hvm_create(NULL);
+    HStringObject* rooted;
+    HStringObject* garbage;
+    size_t baseline;
+    int ok;
+
+    if (!vm) return expect_true(0, "VM should be created for GC test");
+    baseline = vm->bytes_allocated;
+    rooted = hvm_string_new(vm, "root", 4);
+    garbage = hvm_string_new(vm, "garbage", 7);
+    if (!rooted || !garbage) {
+        hvm_destroy(vm);
+        return expect_true(0, "GC test strings should be allocated");
+    }
+
+    vm->stack[0] = hvm_value_object((HObject*)rooted);
+    vm->stack_top = vm->stack + 1;
+    hvm_collect_garbage(vm);
+    ok = vm->objects_head != NULL && vm->bytes_allocated == baseline + sizeof(HStringObject);
+    vm->stack_top = vm->stack;
+    hvm_collect_garbage(vm);
+    ok = ok && vm->bytes_allocated == baseline;
+    hvm_destroy(vm);
+    return expect_true(ok, "GC should retain stack roots and reclaim unreachable objects");
+}
+
+static int test_compiler_memory_length_and_lexer_diagnostic(void) {
+    static const char valid_source[] = "package main\nfunc main() { print(1) }";
+    static const char invalid_source[] = "func main() {\n print(\"unfinished\n}";
+    HoscCompileOptions options = {NULL, NULL, false, true};
+    HoscCompileResult result;
+    int ok;
+
+    result = hosc_compile_memory("memory.hosc", valid_source, sizeof(valid_source) - 1, &options);
+    ok = result.success && result.bytecode != NULL;
+    hosc_compile_result_free(&result);
+    if (!ok) return expect_true(0, "compiler should honor an exact non-null-terminated source length");
+
+    result = hosc_compile_memory("memory.hosc", invalid_source, sizeof(invalid_source) - 1, &options);
+    ok = !result.success && result.diagnostics && result.diagnostics->count == 1 &&
+         strcmp(result.diagnostics->items[0].code, "H101") == 0 &&
+         result.diagnostics->items[0].span.line == 2;
+    hosc_compile_result_free(&result);
+    return expect_true(ok, "lexer failures should become located H101 diagnostics");
+}
+
+static int test_browser_native_is_part_of_hosc_language(void) {
+    static const char source[] = "package main\nfunc main() { browser.open(\"https://example.com\") }";
+    HoscCompileOptions options = {NULL, NULL, false, true};
+    HoscCompileResult result = hosc_compile_memory("browser.hosc", source, sizeof(source) - 1, &options);
+    int ok = result.success && result.bytecode != NULL;
+    hosc_compile_result_free(&result);
+    return expect_true(ok, "browser.open should compile as a HOSC standard native");
+}
+
+static int test_import_resolution_and_duplicate_imports(void) {
+    const char* entry_path = "security_regression_import_main.hosc";
+    const char* module_path = "security_regression_import_lib.hosc";
+    FILE* entry = fopen(entry_path, "wb");
+    FILE* module = NULL;
+    HoscCompileOptions options = {NULL, NULL, false, true};
+    HoscCompileResult result;
+    int ok = 0;
+
+    if (!entry) return expect_true(0, "import entry fixture should be created");
+    module = fopen(module_path, "wb");
+    if (!module) { fclose(entry); remove(entry_path); return expect_true(0, "import module fixture should be created"); }
+    fputs("import \"security_regression_import_lib.hosc\"\nimport \"security_regression_import_lib.hosc\"\npackage main\nfunc main() { helper() }\n", entry);
+    fputs("package lib\nfunc helper() { return }\n", module);
+    fclose(entry);
+    fclose(module);
+
+    result = hosc_compile_file(entry_path, &options);
+    ok = result.success && result.bytecode && result.bytecode->function_count == 2;
+    hosc_compile_result_free(&result);
+    remove(entry_path);
+    remove(module_path);
+    return expect_true(ok, "imports should resolve relative to the source and load each module once");
+}
+
 int main(void) {
     int failures = 0;
     failures += test_valid_nil_return();
@@ -182,5 +265,9 @@ int main(void) {
     failures += test_stack_overflow_is_reported();
     failures += test_loader_rejects_truncated_string();
     failures += test_parser_depth_limit();
+    failures += test_gc_preserves_roots_and_reclaims_garbage();
+    failures += test_compiler_memory_length_and_lexer_diagnostic();
+    failures += test_browser_native_is_part_of_hosc_language();
+    failures += test_import_resolution_and_duplicate_imports();
     return failures == 0 ? 0 : 1;
 }

@@ -54,16 +54,10 @@ Use `run` when a custom bytecode output path is needed:
 .\tools\bin\hosc.exe run path\to\file.hosc -o build\out.hbc
 ```
 
-## `hosc fmt` Fails
+## `hosc fmt --check` Reports Formatting Required
 
-This is expected in the bootstrap build:
-
-```text
-hosc fmt: formatter not implemented in bootstrap build
-```
-
-The LSP and VS Code extension expose formatting, but formatting will not work
-until the CLI formatter is implemented.
+Run `hosc fmt <file.hosc>` to normalize indentation and line endings. Use
+`hosc fmt <file.hosc> -o <output.hosc>` to write the formatted result elsewhere.
 
 ## `hosc test` Fails
 
@@ -90,27 +84,6 @@ runner:
 .\framework\build.ps1
 .\framework\bin\hosc_framework.exe run .\framework\examples\hello_world_window.hosc
 ```
-
-## `%` (Modulo) Always Fails With `H900`
-
-Any expression using `%` fails to compile:
-
-```text
-hello.hosc:1:1: error H900:
-failed to emit bytecode
-```
-
-`%` is a real token (`TOKEN_PERCENT`) and parses into a valid
-`AST_BINARY_OP` node — it passes lexing, parsing, and type-checking. The
-bug is in the bytecode emitter: the binary-op switch in
-`compile_expression()` (`compiler/src/frontend/pipeline.c`) only has cases
-for `TOKEN_PLUS`, `TOKEN_MINUS`, `TOKEN_STAR`, `TOKEN_SLASH`, and the
-comparison operators. There is no `case TOKEN_PERCENT`, so it falls to
-`default: return 0;`, which the caller reports as a generic "failed to emit
-bytecode".
-
-**Workaround until fixed:** avoid `%` in HOSC source; compute a remainder
-manually (e.g. `n - (n / d) * d` using integer division) if you need one.
 
 ## Stale Example Paths
 

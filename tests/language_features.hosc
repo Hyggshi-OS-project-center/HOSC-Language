@@ -1,0 +1,94 @@
+package main
+
+func fact(n) {
+    if n <= 1 { return 1 }
+    return n * fact(n - 1)
+}
+
+func sign(n) {
+    if n < 0 { return "negative" } else if n == 0 { return "zero" } else { return "positive" }
+}
+
+func main() {
+    var i = 0
+    var sum = 0
+    while i < 10 {
+        i = i + 1
+        if i % 2 == 0 { continue }
+        if i > 7 { break }
+        sum = sum + i
+    }
+    print(sum)
+
+    for (var k = 0; k < 5; k = k + 1) {
+        if k == 1 { continue }
+        switch (k) {
+            case 2:
+                print("two")
+                break
+            case 3:
+                continue
+            default:
+                print("k=" + k)
+        }
+    }
+
+    print(17 % 5)
+    print(-7 / 2)
+    print(1.5 + 2)
+    print(7.0 / 2.0)
+    print (2 + 3) * 4
+    print(true && false)
+    print(false || true)
+    print(!(1 > 2))
+    print(false && 1 / 0 == 0)
+    print(true || 1 / 0 == 0)
+    print("a" == "a")
+    print("ab" != "a" + "b")
+
+    let x = 1
+    if true {
+        let x = x + 10
+        print(x)
+    }
+    print(x)
+
+    print(fact(5))
+    print(sign(-3))
+    print(sign(0))
+    if x == 1 { print("end") }
+    arrays()
+}
+
+func arrays() {
+    var a = [3, 1, 2,]
+    push(a, 5)
+    for (var i = 0; i < len(a); i = i + 1) {
+        for (var j = i + 1; j < len(a); j = j + 1) {
+            if a[j] < a[i] {
+                let t = a[i]
+                a[i] = a[j]
+                a[j] = t
+            }
+        }
+    }
+    print(a)
+    print(pop(a) + len(a))
+    var grid = [[1, 2], ["x"]]
+    grid[0][1] = 9
+    print(grid)
+    print(len("Xin chào"))
+    var self = []
+    push(self, self)
+    print(self)
+
+    // allocate enough to trigger the garbage collector
+    var keep = []
+    var n = 0
+    while n < 40000 {
+        let tmp = ["item " + n]
+        if n % 10000 == 0 { push(keep, tmp) }
+        n = n + 1
+    }
+    print(keep)
+}

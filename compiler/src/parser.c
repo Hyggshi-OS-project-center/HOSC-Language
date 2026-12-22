@@ -236,31 +236,9 @@ static int token_starts_statement(TokenType t) {
 static int consume_statement_end(Parser *p) {
     if (match(p, TOKEN_SEMICOLON)) return 1;
     if (check(p, TOKEN_RBRACE) || check(p, TOKEN_EOF)) return 1;
+    if (check(p, TOKEN_CASE) || check(p, TOKEN_DEFAULT)) return 1;
     if (token_starts_statement(current_token(p)->type)) return 1;
     return 0;
-}
-
-static void skip_statement(Parser *p) {
-    int paren_depth = 0;
-    int consumed_any = 0;
-    while (!is_at_end(p)) {
-        TokenType t = current_token(p)->type;
-        if (t == TOKEN_SEMICOLON) {
-            advance_tok(p);
-            return;
-        }
-        if (paren_depth == 0 && t == TOKEN_RBRACE) {
-            if (!consumed_any) advance_tok(p);
-            return;
-        }
-        if (consumed_any && paren_depth == 0 && token_starts_statement(t)) {
-            return;
-        }
-        if (t == TOKEN_LPAREN) paren_depth++;
-        else if (t == TOKEN_RPAREN && paren_depth > 0) paren_depth--;
-        advance_tok(p);
-        consumed_any = 1;
-    }
 }
 
 static ASTNode *create_ast_node_at(Parser *p, ASTNodeType type) {
@@ -273,14 +251,6 @@ static ASTNode *create_ast_node_at(Parser *p, ASTNodeType type) {
     }
     return node;
 }
-
-static ASTNode *make_noop(void) {
-    ASTNode *n = create_ast_node_at(NULL, AST_BLOCK);
-    if (!n) return NULL;
-    n->data.block.statements = NULL;
-    return n;
-}
-
 
 static int append_text(char **buf, size_t *len, size_t *cap, const char *text, size_t text_len) {
     if (*len + text_len + 1 > *cap) {
@@ -435,7 +405,8 @@ static ASTNode *parse_primary(Parser *p) {
 
             int is_known = (strcmp(path, "print") == 0 || strcmp(path, "prints") == 0 ||
                             strcmp(path, "window.create") == 0 || strcmp(path, "audio.play") == 0 ||
-                            strcmp(path, "text.create") == 0);
+                            strcmp(path, "text.create") == 0 || strcmp(path, "len") == 0 ||
+                            strcmp(path, "push") == 0 || strcmp(path, "pop") == 0);
             if (!is_known && p->tokens) {
                 int i;
                 for (i = 0; i < p->token_count - 1; i++) {
@@ -518,6 +489,47 @@ static ASTNode *parse_primary(Parser *p) {
     return NULL;
 }
 
+/* "[" continues an expression only on the same line, so a new line may start with one. */
+static int next_is_index(Parser *p) {
+    return check(p, TOKEN_LBRACKET) && p->current > 0 &&
+           p->tokens[p->current - 1].line == current_token(p)->line;
+}
+
+static ASTNode *parse_array_literal(Parser *p) {
+    ASTNode *node = create_ast_node_at(p, AST_ARRAY);
+    ASTNodeList *items = NULL;
+    if (!node || !match(p, TOKEN_LBRACKET)) return NULL;
+    while (!check(p, TOKEN_RBRACKET)) {
+        ASTNode *item = parse_expression(p);
+        if (!item) return NULL;
+        items = ast_list_append(items, item);
+        if (!match(p, TOKEN_COMMA)) break; /* a trailing comma is allowed */
+    }
+    if (!match(p, TOKEN_RBRACKET)) {
+        parser_set_error(p, "expected ']' to close array");
+        return NULL;
+    }
+    node->data.array.elements = items;
+    return node;
+}
+
+static ASTNode *parse_postfix(Parser *p) {
+    ASTNode *expr = check(p, TOKEN_LBRACKET) ? parse_array_literal(p) : parse_primary(p);
+    while (expr && next_is_index(p)) {
+        ASTNode *node = create_ast_node_at(p, AST_INDEX);
+        if (!node) return NULL;
+        advance_tok(p);
+        node->data.index.object = expr;
+        node->data.index.index = parse_expression(p);
+        if (!node->data.index.index || !match(p, TOKEN_RBRACKET)) {
+            parser_set_error(p, "expected index expression followed by ']'");
+            return NULL;
+        }
+        expr = node;
+    }
+    return expr;
+}
+
 static ASTNode *parse_unary(Parser *p) {
     if (match(p, TOKEN_MINUS) || match(p, TOKEN_BANG)) {
         TokenType op = p->tokens[p->current - 1].type;
@@ -535,7 +547,7 @@ static ASTNode *parse_unary(Parser *p) {
         unary->data.unary_op.operand = right;
         return unary;
     }
-    return parse_primary(p);
+    return parse_postfix(p);
 }
 
 static ASTNode *parse_factor(Parser *p) {
@@ -804,23 +816,11 @@ static ASTNode *parse_print(Parser *p) {
     ASTNode *expr;
     ASTNode *node;
 
-    if (match(p, TOKEN_LPAREN)) {
-        expr = parse_expression(p);
-        if (!expr) {
-            parser_set_error(p, "expected expression in print()");
-            return NULL;
-        }
-        if (!match(p, TOKEN_RPAREN)) {
-            parser_set_error(p, "expected ')' after print expression");
-            free_ast(expr);
-            return NULL;
-        }
-    } else {
-        expr = parse_expression(p);
-        if (!expr) {
-            parser_set_error(p, "expected expression after print");
-            return NULL;
-        }
+    /* Parentheses are ordinary grouping, so print (a + b) * 2 works too. */
+    expr = parse_expression(p);
+    if (!expr) {
+        parser_set_error(p, "expected expression after print");
+        return NULL;
     }
 
     if (!consume_statement_end(p)) {
@@ -883,7 +883,11 @@ static ASTNode *parse_prints(Parser *p) {
 }
 
 static ASTNode *parse_break_or_continue(Parser *p, int is_continue) {
-    ASTNode *node = create_ast_node(is_continue ? AST_CONTINUE : AST_BREAK);
+    ASTNode *node = create_ast_node_at(p, is_continue ? AST_CONTINUE : AST_BREAK);
+    if (node && p->current > 0) {
+        node->line = p->tokens[p->current - 1].line;
+        node->column = p->tokens[p->current - 1].column;
+    }
     if (!node) return NULL;
     if (!consume_statement_end(p)) {
         free_ast(node);
@@ -895,7 +899,8 @@ static ASTNode *parse_return(Parser *p) {
     ASTNode *node = create_ast_node(AST_RETURN);
     if (!node) return NULL;
 
-    if (!check(p, TOKEN_SEMICOLON) && !check(p, TOKEN_RBRACE) && !check(p, TOKEN_EOF)) {
+    if (!check(p, TOKEN_SEMICOLON) && !check(p, TOKEN_RBRACE) && !check(p, TOKEN_EOF) &&
+        !check(p, TOKEN_CASE) && !check(p, TOKEN_DEFAULT)) {
         node->data.return_stmt.value = parse_expression(p);
         if (!node->data.return_stmt.value) {
             free_ast(node);
@@ -915,6 +920,17 @@ static ASTNode *parse_expr_statement_core(Parser *p, int require_end) {
     ASTNode *expr = parse_expression(p);
     ASTNode *stmt;
     if (!expr) return NULL;
+    if (expr->type == AST_INDEX && match(p, TOKEN_ASSIGN)) {
+        ASTNode *value = parse_expression(p);
+        if (!value) return NULL;
+        if (require_end && !consume_statement_end(p)) return NULL;
+        stmt = create_ast_node(AST_INDEX_ASSIGN);
+        if (!stmt) return NULL;
+        stmt->data.index_assign.object = expr->data.index.object;
+        stmt->data.index_assign.index = expr->data.index.index;
+        stmt->data.index_assign.value = value;
+        return stmt;
+    }
     if (require_end && !consume_statement_end(p)) {
         free_ast(expr);
         return NULL;
@@ -1258,6 +1274,9 @@ static ASTNode *parse_statement(Parser *p) {
 }
 
 static ASTNode *parse_statement_internal(Parser *p) {
+    while (match(p, TOKEN_SEMICOLON)) {
+        if (check(p, TOKEN_RBRACE) || check(p, TOKEN_EOF)) return create_ast_node(AST_BLOCK);
+    }
     if (check(p, TOKEN_IMPORT)) return parse_import(p);
 
     if (match(p, TOKEN_LET)) return parse_var_decl_core(p, 0, 1);
@@ -1304,8 +1323,8 @@ static ASTNode *parse_statement_internal(Parser *p) {
         }
     }
 
-    skip_statement(p);
-    return make_noop();
+    parser_set_error(p, "invalid statement");
+    return NULL;
 }
 
 static ASTNode *parse_block(Parser *p) {
@@ -1519,6 +1538,16 @@ ASTNode* parser_parse_program(Parser* p) {
 
     while (!is_at_end(p)) {
         ASTNode *decl = NULL;
+        /* Imports are spliced in as text, so "package" may follow imported code. */
+        if (check(p, TOKEN_PACKAGE)) {
+            program->data.program.package = parse_package(p);
+            if (!program->data.program.package) {
+                free_ast(program);
+                return NULL;
+            }
+            continue;
+        }
+        if (match(p, TOKEN_SEMICOLON)) continue;
         if (check(p, TOKEN_FUNC)) decl = parse_function(p);
         else decl = parse_statement(p);
 
@@ -1539,7 +1568,7 @@ ASTNode* parser_parse_expression(Parser* parser) { return parse_expression(parse
 ASTNode* parser_parse_statement(Parser* parser) { return parse_statement(parser); }
 
 ASTNode* parser_parse(const char* source) {
-    Token *tokens = lexer_tokenize(source);
+    Token *tokens;
     Parser *parser;
     ASTNode *result;
 
@@ -1547,7 +1576,18 @@ ASTNode* parser_parse(const char* source) {
     g_last_parser_line = 1;
     g_last_parser_column = 1;
 
-    if (!tokens) return NULL;
+    tokens = lexer_tokenize(source);
+
+    if (!tokens) {
+        int line = 1, column = 1;
+        const char* error = lexer_get_last_error();
+        lexer_get_last_error_span(&line, &column);
+        snprintf(g_last_parser_error, sizeof(g_last_parser_error), "%s", error ? error : "tokenization failed");
+        g_last_parser_line = line;
+        g_last_parser_column = column;
+        g_last_parser_end_column = column + 1;
+        return NULL;
+    }
 
     parser = parser_create(tokens);
     if (!parser) {

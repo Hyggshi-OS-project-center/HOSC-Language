@@ -1,6 +1,7 @@
 #include "hvm_value.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "hvm_object.h"
 
@@ -56,9 +57,36 @@ bool hvm_value_equals(HValue left, HValue right) {
         case HVAL_BOOL: return left.as.boolean == right.as.boolean;
         case HVAL_INT: return left.as.integer == right.as.integer;
         case HVAL_FLOAT: return left.as.floating == right.as.floating;
-        case HVAL_OBJ: return left.as.object == right.as.object;
+        case HVAL_OBJ:
+            if (left.as.object && right.as.object &&
+                left.as.object->kind == HOBJ_STRING && right.as.object->kind == HOBJ_STRING) {
+                const HStringObject* a = (const HStringObject*)left.as.object;
+                const HStringObject* b = (const HStringObject*)right.as.object;
+                return a->length == b->length && memcmp(a->chars, b->chars, a->length) == 0;
+            }
+            return left.as.object == right.as.object;
         default: return false;
     }
+}
+
+static void hvm_print_array(HArrayObject* array, int depth) {
+    size_t i;
+    if (array->printing || depth > 32) { fputs("[...]", stdout); return; }
+    array->printing = 1;
+    fputc('[', stdout);
+    for (i = 0; i < array->count; ++i) {
+        HValue item = array->items[i];
+        if (i) fputs(", ", stdout);
+        if (item.tag == HVAL_OBJ && item.as.object && item.as.object->kind == HOBJ_ARRAY) {
+            hvm_print_array((HArrayObject*)item.as.object, depth + 1);
+        } else if (item.tag == HVAL_OBJ && item.as.object && item.as.object->kind == HOBJ_STRING) {
+            printf("\"%s\"", ((HStringObject*)item.as.object)->chars);
+        } else {
+            hvm_value_print(item);
+        }
+    }
+    fputc(']', stdout);
+    array->printing = 0;
 }
 
 void hvm_value_print(HValue value) {
@@ -80,6 +108,8 @@ void hvm_value_print(HValue value) {
                 fputs(((HStringObject*)value.as.object)->chars, stdout);
             } else if (value.as.object && value.as.object->kind == HOBJ_NATIVE) {
                 fprintf(stdout, "<native:%s>", ((HNativeObject*)value.as.object)->name);
+            } else if (value.as.object && value.as.object->kind == HOBJ_ARRAY) {
+                hvm_print_array((HArrayObject*)value.as.object, 0);
             } else {
                 fputs("<object>", stdout);
             }

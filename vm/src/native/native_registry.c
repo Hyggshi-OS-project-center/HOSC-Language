@@ -220,6 +220,51 @@ static bool hvm_native_audio_play(HVM* vm, int argc, const HValue* argv, HValue*
 #endif
 }
 
+static HArrayObject* hvm_as_array(HValue value) {
+    if (value.tag != HVAL_OBJ || !value.as.object || value.as.object->kind != HOBJ_ARRAY) return NULL;
+    return (HArrayObject*)value.as.object;
+}
+
+static bool hvm_native_len(HVM* vm, int argc, const HValue* argv, HValue* out_result) {
+    HArrayObject* array = hvm_as_array(argv[0]);
+    (void)argc;
+    if (array) {
+        *out_result = hvm_value_int((int64_t)array->count);
+        return true;
+    }
+    if (argv[0].tag == HVAL_OBJ && argv[0].as.object && argv[0].as.object->kind == HOBJ_STRING) {
+        const unsigned char* c = (const unsigned char*)((HStringObject*)argv[0].as.object)->chars;
+        int64_t count = 0;
+        for (; *c; ++c) if ((*c & 0xC0) != 0x80) ++count; /* UTF-8 code points */
+        *out_result = hvm_value_int(count);
+        return true;
+    }
+    hvm_set_error(vm, "len requires an array or a string");
+    return false;
+}
+
+static bool hvm_native_push(HVM* vm, int argc, const HValue* argv, HValue* out_result) {
+    HArrayObject* array = hvm_as_array(argv[0]);
+    (void)argc;
+    if (!array || !hvm_array_push(array, &argv[1])) {
+        hvm_set_error(vm, "push requires an array");
+        return false;
+    }
+    *out_result = hvm_value_nil();
+    return true;
+}
+
+static bool hvm_native_pop(HVM* vm, int argc, const HValue* argv, HValue* out_result) {
+    HArrayObject* array = hvm_as_array(argv[0]);
+    (void)argc;
+    if (!array || array->count == 0) {
+        hvm_set_error(vm, "pop requires a non-empty array");
+        return false;
+    }
+    *out_result = array->items[--array->count];
+    return true;
+}
+
 bool hvm_register_native(HVM* vm, const char* name, int arity, HNativeFn fn) {
     HNativeRegistryEntry* items;
     HNativeObject* native_object;
@@ -259,5 +304,8 @@ HNativeObject* hvm_lookup_native(HVM* vm, const char* name) {
 
 void hvm_register_builtin_natives(HVM* vm) {
     hvm_register_native(vm, "print", -1, hvm_native_print);
+    hvm_register_native(vm, "len", 1, hvm_native_len);
+    hvm_register_native(vm, "push", 2, hvm_native_push);
+    hvm_register_native(vm, "pop", 1, hvm_native_pop);
     hvm_register_native(vm, "audio.play", 1, hvm_native_audio_play);
 }

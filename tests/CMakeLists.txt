@@ -23,3 +23,27 @@ add_test(
   NAME hosc_run_hello
   COMMAND hosc run ${CMAKE_SOURCE_DIR}/framework/examples/Hello.hosc
 )
+
+add_test(
+  NAME hosc_formatter_regression
+  COMMAND ${CMAKE_COMMAND}
+    -DHOSC_EXECUTABLE=$<TARGET_FILE:hosc>
+    -DSOURCE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/formatter_unformatted.hosc
+    -DEXPECTED_FILE=${CMAKE_CURRENT_SOURCE_DIR}/formatter_expected.hosc
+    -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/formatter_output.hosc
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_formatter.cmake
+)
+
+add_test(
+  NAME hosc_check_browser_script
+  COMMAND hosc check ${CMAKE_SOURCE_DIR}/browser/main.hosc
+)
+
+add_test(
+  NAME hosc_language_features
+  COMMAND ${CMAKE_COMMAND}
+    -DHOSC_EXECUTABLE=$<TARGET_FILE:hosc>
+    -DSOURCE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/language_features.hosc
+    -DEXPECTED_FILE=${CMAKE_CURRENT_SOURCE_DIR}/language_features.expected
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_output.cmake
+)
