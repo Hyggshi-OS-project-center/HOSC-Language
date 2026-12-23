@@ -5,7 +5,7 @@
 static void hvm_mark_object(HObject* object, HArrayObject** gray) {
     if (!object || object->marked) return;
     object->marked = 1;
-    if (object->kind == HOBJ_ARRAY) {
+    if (object->kind == HOBJ_ARRAY || object->kind == HOBJ_MAP) {
         ((HArrayObject*)object)->gray_next = *gray;
         *gray = (HArrayObject*)object;
     }
@@ -15,12 +15,17 @@ static void hvm_mark_value(HValue value, HArrayObject** gray) {
     if (value.tag == HVAL_OBJ) hvm_mark_object(value.as.object, gray);
 }
 
+static void hvm_mark_task_value(HValue value, void* gray) {
+    hvm_mark_value(value, (HArrayObject**)gray);
+}
+
 static void hvm_mark_roots(HVM* vm) {
     HArrayObject* gray = NULL;
     HValue* slot;
     size_t i;
 
     for (slot = vm->stack; slot < vm->stack_top; ++slot) hvm_mark_value(*slot, &gray);
+    hvm_each_task_value(vm, hvm_mark_task_value, &gray);
     /* Native functions are VM roots even when their values are not on the stack. */
     for (i = 0; i < vm->native_count; ++i) {
         if (vm->natives[i].object) hvm_mark_object((HObject*)vm->natives[i].object, &gray);
@@ -46,6 +51,7 @@ static void hvm_sweep(HVM* vm) {
             switch (current->kind) {
                 case HOBJ_STRING: live_bytes += sizeof(HStringObject); break;
                 case HOBJ_NATIVE: live_bytes += sizeof(HNativeObject); break;
+                case HOBJ_MAP:
                 case HOBJ_ARRAY: live_bytes += sizeof(HArrayObject); break;
                 default: break;
             }

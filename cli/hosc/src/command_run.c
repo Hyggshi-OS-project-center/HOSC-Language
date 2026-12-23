@@ -38,7 +38,11 @@ int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_b
         }
     }
 
-    exit_code = hosc_runtime_run_bytecode(result.bytecode, NULL);
+    {
+        /* A script run from the command line may use files, like any other program. */
+        HoscRuntimeOptions options = {false, true, true};
+        exit_code = hosc_runtime_run_bytecode(result.bytecode, &options);
+    }
 
     free(default_out);
     hosc_compile_result_free(&result);

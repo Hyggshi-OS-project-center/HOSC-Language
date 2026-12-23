@@ -1,41 +1,29 @@
-/* custom_button.hosc - HOSC source file */
-
 package main
 
-func custom_button(x, y, w, h, label) {
-    var clicked = button(x, y, w, h, label)
+// A reusable button with its own look, built from gui primitives.
+func inside(x, y, w, h) {
+    return gui.mouse_x() >= x && gui.mouse_x() < x + w && gui.mouse_y() >= y && gui.mouse_y() < y + h
+}
 
-    var mx = mouse_x()
-    var my = mouse_y()
-
-    if mx >= x {
-        if mx <= x + w {
-            if my >= y {
-                if my <= y + h {
-                    text(x, y - 18, "hover")
-                }
-            }
-        }
-    }
-
-    return clicked
+func custom_button(x, y, w, h, label, was_down) {
+    let hover = inside(x, y, w, h)
+    var fill = [70, 70, 90]
+    if hover { fill = [110, 110, 160] }
+    gui.rect(x, y, w, h, fill)
+    gui.label(x + 12, y + 12, label, [255, 255, 255])
+    // Clicked on the frame where the mouse button goes down.
+    return hover && gui.mouse_down() && !was_down
 }
 
 func main() {
-    window("Custom Button Demo")
-
-    while true {
-        text(20, 20, "Custom button wrapper on top of builtin button()")
-
-        if custom_button(20, 70, 120, 32, "Save") {
-            print("save clicked")
-        }
-
-        if custom_button(160, 70, 120, 32, "Load") {
-            print("load clicked")
-        }
-
-        loop()
+    gui.open("HOSC Custom Button", 360, 180)
+    var clicks = 0
+    var was_down = false
+    while gui.running() {
+        gui.clear([24, 28, 40])
+        if custom_button(30, 40, 160, 44, "Click me", was_down) { clicks++ }
+        gui.label(30, 120, "Clicks: " + clicks, [255, 255, 255])
+        was_down = gui.mouse_down()
+        gui.show()
     }
 }
-

@@ -24,6 +24,7 @@ typedef enum {
     AST_FLOAT,
     AST_STRING,
     AST_BOOL,
+    AST_NIL,
     AST_IDENTIFIER,
     AST_CALL_EXPR,
     AST_UNARY_OP,
@@ -43,6 +44,10 @@ typedef enum {
     AST_ARRAY,
     AST_INDEX,
     AST_INDEX_ASSIGN,
+    AST_TRY,
+    AST_THROW,
+    AST_MAP,
+    AST_SPAWN,
     AST_EOF
 } ASTNodeType;
 
@@ -83,7 +88,10 @@ typedef struct ASTNode {
         struct { struct ASTNode *value; } return_stmt;
         struct { struct ASTNode *expression; ASTNodeList *cases; } switch_stmt;
         struct { struct ASTNode *value; struct ASTNode *body; } case_stmt;
+        struct { struct ASTNode *body; char *name; struct ASTNode *handler; } try_stmt;
+        struct { struct ASTNode *value; } throw_stmt;
         struct { ASTNodeList *elements; } array;
+        struct { ASTNodeList *pairs; } map; /* key, value, key, value... */
         struct { struct ASTNode *object; struct ASTNode *index; } index;
         struct { struct ASTNode *object; struct ASTNode *index; struct ASTNode *value; } index_assign;
         struct { char *title; } window_stmt;

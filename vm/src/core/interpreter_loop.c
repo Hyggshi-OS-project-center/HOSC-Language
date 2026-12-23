@@ -182,7 +182,7 @@ static bool hvm_call_value(HVM* vm, HValue callee, int argc) {
     return hvm_push(vm, result);
 }
 
-int hvm_interpret_loop(HVM* vm) {
+static int hvm_run_until_error(HVM* vm) {
     HCallFrame* frame;
     const uint8_t* code_end;
 
@@ -191,6 +191,7 @@ int hvm_interpret_loop(HVM* vm) {
         code_end = frame->code_base + frame->function->code_size;
 
         while (frame->ip < code_end) {
+            if (vm->switch_requested) return 2;
             HOpcode opcode = (HOpcode)(*frame->ip++);
             uint16_t operand;
             HValue value;
@@ -347,6 +348,45 @@ int hvm_interpret_loop(HVM* vm) {
                     break;
                 }
 
+                case OP_TRY: {
+                    HHandler* handler;
+                    if (!hvm_read_operand_u16(vm, frame, code_end, &operand)) return 1;
+                    if (vm->handler_count >= HVM_HANDLERS_MAX) {
+                        hvm_set_error(vm, "too many nested try blocks");
+                        return 1;
+                    }
+                    handler = &vm->handlers[vm->handler_count++];
+                    handler->frame_count = vm->frame_count;
+                    handler->stack_top = vm->stack_top;
+                    handler->ip = frame->code_base + operand;
+                    break;
+                }
+
+                case OP_END_TRY:
+                    if (vm->handler_count) --vm->handler_count;
+                    break;
+
+                case OP_THROW: {
+                    char message[256];
+                    if (!hvm_pop(vm, &value)) return 1;
+                    if (value.tag == HVAL_OBJ && value.as.object && value.as.object->kind == HOBJ_STRING)
+                        snprintf(message, sizeof(message), "uncaught error: %s", ((HStringObject*)value.as.object)->chars);
+                    else if (value.tag == HVAL_INT)
+                        snprintf(message, sizeof(message), "uncaught error: %lld", (long long)value.as.integer);
+                    else
+                        snprintf(message, sizeof(message), "uncaught error");
+                    hvm_set_error(vm, message);
+                    vm->thrown = value;
+                    vm->has_thrown = true;
+                    return 1;
+                }
+
+                case OP_SPAWN:
+                    if (!hvm_read_operand_u16(vm, frame, code_end, &operand)) return 1;
+                    if (!hvm_spawn(vm, (int)operand)) return 1;
+                    frame = &vm->frames[vm->frame_count - 1];
+                    break;
+
                 case OP_ARRAY: {
                     HArrayObject* array = hvm_array_new(vm);
                     if (!array) { hvm_set_error(vm, "failed to allocate array"); return 1; }
@@ -354,24 +394,59 @@ int hvm_interpret_loop(HVM* vm) {
                     break;
                 }
 
+                case OP_MAP: {
+                    HArrayObject* map = hvm_map_new(vm);
+                    if (!map) { hvm_set_error(vm, "failed to allocate map"); return 1; }
+                    if (!hvm_push(vm, hvm_value_object((HObject*)map))) return 1;
+                    break;
+                }
+
                 case OP_APPEND:
+                case OP_MAP_PUT:
                 case OP_GET_INDEX:
                 case OP_SET_INDEX: {
                     HValue item, index, target;
                     HArrayObject* array;
+                    bool is_map;
                     if (opcode != OP_GET_INDEX && !hvm_pop(vm, &item)) return 1;
                     if (opcode != OP_APPEND && !hvm_pop(vm, &index)) return 1;
                     if (!hvm_pop(vm, &target)) return 1;
-                    if (target.tag != HVAL_OBJ || !target.as.object || target.as.object->kind != HOBJ_ARRAY) {
-                        hvm_set_error(vm, "only arrays can be indexed");
+                    if (target.tag != HVAL_OBJ || !target.as.object ||
+                        (target.as.object->kind != HOBJ_ARRAY && target.as.object->kind != HOBJ_MAP)) {
+                        hvm_set_error(vm, "only arrays and maps can be indexed");
                         return 1;
                     }
                     array = (HArrayObject*)target.as.object;
+                    is_map = target.as.object->kind == HOBJ_MAP;
                     if (opcode == OP_APPEND) {
-                        if (!hvm_array_push(array, &item)) { hvm_set_error(vm, "out of memory"); return 1; }
+                        if (is_map || !hvm_array_push(array, &item)) { hvm_set_error(vm, "cannot append"); return 1; }
                         if (!hvm_push(vm, target)) return 1;
                         break;
                     }
+                    if (is_map) {
+                        HValue* found;
+                        const HStringObject* key;
+                        if (index.tag != HVAL_OBJ || !index.as.object || index.as.object->kind != HOBJ_STRING) {
+                            hvm_set_error(vm, "a map key must be a string");
+                            return 1;
+                        }
+                        key = (const HStringObject*)index.as.object;
+                        if (opcode != OP_GET_INDEX) {
+                            if (!hvm_map_put(array, &index, &item)) { hvm_set_error(vm, "out of memory"); return 1; }
+                            if (opcode == OP_MAP_PUT && !hvm_push(vm, target)) return 1;
+                            break;
+                        }
+                        found = hvm_map_get(array, key);
+                        if (!found) {
+                            char message[256];
+                            snprintf(message, sizeof(message), "the map has no key \"%.200s\"", key->chars);
+                            hvm_set_error(vm, message);
+                            return 1;
+                        }
+                        if (!hvm_push(vm, *found)) return 1;
+                        break;
+                    }
+                    if (opcode == OP_MAP_PUT) { hvm_set_error(vm, "invalid map literal"); return 1; }
                     if (index.tag != HVAL_INT || index.as.integer < 0 || (uint64_t)index.as.integer >= array->count) {
                         hvm_set_error(vm, "array index out of range or not an int");
                         return 1;
@@ -560,8 +635,14 @@ int hvm_interpret_loop(HVM* vm) {
                         hvm_pop_frame(vm);
                         vm->stack_top = slots;
                     }
+                    /* Leaving a function discards its open try blocks. */
+                    while (vm->handler_count && vm->handlers[vm->handler_count - 1].frame_count > vm->frame_count) {
+                        --vm->handler_count;
+                    }
                     if (vm->frame_count == 0) {
                         (void)value;
+                        /* The program ends with main; a spawned task just ends. */
+                        if (!vm->task.is_main) return 3;
                         return 0;
                     }
                     if (!hvm_push(vm, value)) {
@@ -582,4 +663,56 @@ int hvm_interpret_loop(HVM* vm) {
     }
 
     return 0;
+}
+/* Appends "(at file:line in name)" to the message of an uncaught error. */
+static void hvm_add_location(HVM* vm) {
+    const HBytecode* bc = vm->loaded_bc;
+    const HCallFrame* frame;
+    size_t offset, length;
+    const char* file = "";
+    const char* name = "?";
+    uint32_t name_index;
+    if (vm->frame_count == 0 || !bc->lines) return;
+    frame = &vm->frames[vm->frame_count - 1];
+    offset = (size_t)(frame->ip - bc->code);
+    if (offset == 0 || offset > bc->code_size) return;
+    --offset;
+    if (bc->line_files && bc->line_files[offset] < bc->file_count) file = bc->files[bc->line_files[offset]];
+    name_index = frame->function->name_string_index;
+    if (name_index < bc->string_count) name = bc->strings[name_index].bytes;
+    length = strlen(vm->last_error);
+    snprintf(vm->last_error + length, sizeof(vm->last_error) - length, "\n  at %s%sline %u, in %s()",
+             file, *file ? ", " : "", (unsigned)bc->lines[offset], name);
+}
+
+/* Runs the program; an error inside a try block resumes at its catch. */
+int hvm_interpret_loop(HVM* vm) {
+    for (;;) {
+        HHandler handler;
+        HValue caught;
+        int code = hvm_run_until_error(vm);
+        if (code == 0) return 0;
+        if (code == 2 || code == 3) {
+            if (hvm_schedule(vm, code == 3)) continue;
+            /* The resumed task's request failed: handle it in that task. */
+        }
+        if (vm->handler_count == 0) {
+            hvm_add_location(vm);
+            return code;
+        }
+        handler = vm->handlers[--vm->handler_count];
+        while (vm->frame_count > handler.frame_count) hvm_pop_frame(vm);
+        vm->stack_top = handler.stack_top;
+        if (vm->has_thrown) {
+            caught = vm->thrown;
+        } else {
+            HStringObject* text = hvm_string_new(vm, vm->last_error, (uint32_t)strlen(vm->last_error));
+            if (!text) return code;
+            caught = hvm_value_object((HObject*)text);
+        }
+        vm->has_thrown = false;
+        if (vm->stack_top >= vm->stack + HVM_STACK_MAX) return code;
+        *vm->stack_top++ = caught;
+        vm->frames[vm->frame_count - 1].ip = handler.ip;
+    }
 }

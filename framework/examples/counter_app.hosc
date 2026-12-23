@@ -1,0 +1,47 @@
+package main
+
+func main() {
+    gui.open("HOSC Counter", 420, 260)
+    var count = 0
+    var history = []
+    let white = [255, 255, 255]
+
+    while gui.running() {
+        gui.clear([24, 28, 40])
+        gui.label(30, 30, "Count: " + count, white)
+
+        if gui.button(30, 70, 100, 40, "+1") {
+            count++
+            push(history, count)
+        }
+        if gui.button(150, 70, 100, 40, "Reset") {
+            count = 0
+            history = []
+        }
+
+        // The chart fills whatever space is left, so it follows the window size.
+        let top = 130
+        let bottom = gui.height() - 30
+        let right = gui.width() - 30
+        var step = 14
+        if len(history) > 0 && step * len(history) > right - 30 {
+            step = (right - 30) / len(history)
+        }
+        if step < 1 { step = 1 }
+
+        var unit = 8
+        if count > 0 && unit * count > bottom - top {
+            unit = (bottom - top) * 1.0 / count
+        }
+
+        var x = 30
+        var width = step - 4
+        if width < 1 { width = 1 }
+        for value in history {
+            let h = value * unit
+            gui.rect(x, bottom - h, width, h, [90, 200, 140])
+            x += step
+        }
+        gui.show()
+    }
+}

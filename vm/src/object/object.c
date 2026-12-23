@@ -42,7 +42,9 @@ void hvm_free_object(HObject* object) {
             free(((HNativeObject*)object)->name);
             break;
         case HOBJ_ARRAY:
+        case HOBJ_MAP:
             free(((HArrayObject*)object)->items);
+            free(((HArrayObject*)object)->slots);
             break;
         default:
             break;
@@ -66,5 +68,83 @@ bool hvm_array_push(HArrayObject* array, const HValue* value) {
         array->capacity = capacity;
     }
     array->items[array->count++] = *value;
+    return true;
+}
+
+HArrayObject* hvm_map_new(HVM* vm) {
+    return (HArrayObject*)hvm_allocate_object(vm, sizeof(HArrayObject), HOBJ_MAP);
+}
+
+static uint32_t hvm_key_hash(const HStringObject* key) {
+    uint32_t hash = 2166136261u; /* FNV-1a */
+    uint32_t i;
+    for (i = 0; i < key->length; ++i) hash = (hash ^ (uint8_t)key->chars[i]) * 16777619u;
+    return hash;
+}
+
+/* The slot holding `key`, or the empty slot where it belongs. */
+static size_t hvm_map_slot(const HArrayObject* map, const HStringObject* key) {
+    size_t mask = map->slot_count - 1;
+    size_t i = hvm_key_hash(key) & mask;
+    while (map->slots[i]) {
+        const HStringObject* other = (const HStringObject*)map->items[(size_t)(map->slots[i] - 1) * 2].as.object;
+        if (other->length == key->length && memcmp(other->chars, key->chars, key->length) == 0) break;
+        i = (i + 1) & mask;
+    }
+    return i;
+}
+
+static bool hvm_map_index(HArrayObject* map, size_t slot_count) {
+    uint32_t* slots = (uint32_t*)calloc(slot_count, sizeof(uint32_t));
+    size_t pair;
+    if (!slots) return false;
+    free(map->slots);
+    map->slots = slots;
+    map->slot_count = slot_count;
+    for (pair = 0; pair < map->count / 2; ++pair) {
+        const HStringObject* key = (const HStringObject*)map->items[pair * 2].as.object;
+        map->slots[hvm_map_slot(map, key)] = (uint32_t)(pair + 1);
+    }
+    return true;
+}
+
+HValue* hvm_map_get(const HArrayObject* map, const HStringObject* key) {
+    size_t slot;
+    if (!map->slot_count) return NULL;
+    slot = hvm_map_slot(map, key);
+    return map->slots[slot] ? &map->items[(size_t)(map->slots[slot] - 1) * 2 + 1] : NULL;
+}
+
+/* `key` must be a string value. */
+bool hvm_map_put(HArrayObject* map, const HValue* key, const HValue* value) {
+    const HStringObject* name = (const HStringObject*)key->as.object;
+    HValue* found = hvm_map_get(map, name);
+    if (found) {
+        *found = *value;
+        return true;
+    }
+    /* Keep the index at most half full. */
+    if (map->count + 2 > map->slot_count && !hvm_map_index(map, map->slot_count ? map->slot_count * 2 : 8)) return false;
+    if (!hvm_array_push(map, key)) return false;
+    if (!hvm_array_push(map, value)) {
+        --map->count;
+        return false;
+    }
+    map->slots[hvm_map_slot(map, name)] = (uint32_t)(map->count / 2);
+    return true;
+}
+
+bool hvm_map_remove(HArrayObject* map, const HStringObject* key) {
+    HValue* found = hvm_map_get(map, key);
+    size_t at;
+    if (!found) return false;
+    at = (size_t)(found - map->items) - 1;
+    memmove(&map->items[at], &map->items[at + 2], (map->count - at - 2) * sizeof(HValue));
+    map->count -= 2;
+    if (!hvm_map_index(map, map->slot_count)) {
+        /* The old index is now wrong; drop it rather than return bad values. */
+        map->count = 0;
+        memset(map->slots, 0, map->slot_count * sizeof(uint32_t));
+    }
     return true;
 }

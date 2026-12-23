@@ -2,22 +2,12 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Launch HOSC target (CMake Tools)",
-      "type": "cppdbg",
-      "request": "launch",
-      "program": "${command:cmake.launchTargetPath}",
-      "args": [],
-      "stopAtEntry": false,
-      "cwd": "${workspaceFolder}",
-      "MIMode": "gdb",
-      "preLaunchTask": "Build HOSC (CMake)"
-    },
-    {
       "name": "Debug HOSC Program",
       "type": "hosc",
       "request": "launch",
       "program": "${file}",
-      "stopOnEntry": false
+      "hoscExecutable": "${workspaceFolder}/build/cmake/bin/hosc",
+      "preLaunchTask": "Build HOSC (CMake)"
     }
   ]
 }

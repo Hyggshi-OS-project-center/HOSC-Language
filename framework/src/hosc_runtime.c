@@ -1552,15 +1552,35 @@ bool hosc_gui_is_running(void) {
     return g_gui_running;
 }
 
+/* Current drawable size; leaves the values untouched when there is no window. */
+void hosc_gui_window_size(int* width, int* height) {
+#ifdef _WIN32
+    RECT rect;
+    if (g_gui_backend == HOSC_GUI_BACKEND_WIN32 && g_gui_window && GetClientRect(g_gui_window, &rect)) {
+        *width = rect.right - rect.left;
+        *height = rect.bottom - rect.top;
+        return;
+    }
+#endif
+    if (g_active_backend && g_active_window && g_active_backend->get_width && g_active_backend->get_height) {
+        *width = g_active_backend->get_width(g_active_window);
+        *height = g_active_backend->get_height(g_active_window);
+    }
+}
+
 void hosc_gui_suspend_present(void) {
 #ifdef _WIN32
     if (g_gui_backend == HOSC_GUI_BACKEND_WIN32) g_gui_present_suspend_count++;
+#else
+    if (g_gui_backend == HOSC_GUI_BACKEND_X11) hvm_gui_x11_begin_frame(g_active_window);
 #endif
 }
 
 void hosc_gui_resume_present(void) {
 #ifdef _WIN32
     if (g_gui_backend == HOSC_GUI_BACKEND_WIN32 && g_gui_present_suspend_count > 0) g_gui_present_suspend_count--;
+#else
+    if (g_gui_backend == HOSC_GUI_BACKEND_X11) hvm_gui_x11_end_frame(g_active_window);
 #endif
 }
 

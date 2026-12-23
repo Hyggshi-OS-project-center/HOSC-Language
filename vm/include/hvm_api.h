@@ -12,6 +12,14 @@
 
 #define HVM_STACK_MAX 1024
 #define HVM_FRAMES_MAX 256
+#define HVM_HANDLERS_MAX 64
+
+/* One active try block. */
+typedef struct HHandler {
+    int frame_count;
+    HValue* stack_top;
+    const uint8_t* ip;
+} HHandler;
 
 typedef struct HCallFrame {
     const HBCFunction* function;
@@ -28,6 +36,27 @@ typedef struct HVMConfig {
     bool enable_gc;
     bool enable_trace;
 } HVMConfig;
+
+#define HVM_TASKS_MAX 1000
+
+struct HVM;
+
+/* Work a task is waiting for, such as an HTTP request. */
+typedef struct HPending {
+    bool (*ready)(void* state);
+    bool (*finish)(struct HVM* vm, void* state, HValue* result);
+    void (*cancel)(void* state); /* always called once, to free the state */
+    void* state;
+} HPending;
+
+typedef struct HTaskState {
+    double wake_at;
+    bool wait_all;
+    bool is_main;
+    HPending pending;
+} HTaskState;
+
+typedef struct HTask HTask;
 
 typedef struct HVM {
     HValue stack[HVM_STACK_MAX];
@@ -48,6 +77,16 @@ typedef struct HVM {
 
     HVMConfig config;
     char last_error[256];
+
+    HHandler handlers[HVM_HANDLERS_MAX];
+    int handler_count;
+    HValue thrown;     /* value of the pending 'throw' */
+    bool has_thrown;
+
+    HTaskState task;       /* the running task */
+    HTask* tasks;          /* suspended tasks, oldest first */
+    int task_count;        /* spawned tasks still alive */
+    bool switch_requested;
 } HVM;
 
 HVM* hvm_create(const HVMConfig* config);
@@ -63,7 +102,15 @@ void hvm_set_error(HVM* vm, const char* message);
 bool hvm_push_frame(HVM* vm, uint32_t function_index, int argc, HValue* slots);
 void hvm_pop_frame(HVM* vm);
 int hvm_interpret_loop(HVM* vm);
+bool hvm_spawn(HVM* vm, int argc);
+bool hvm_schedule(HVM* vm, bool finished);
+void hvm_free_tasks(HVM* vm);
+void hvm_sleep(HVM* vm, double ms);
+double hvm_now_ms(void);
+void hvm_each_task_value(HVM* vm, void (*visit)(HValue value, void* context), void* context);
 HNativeObject* hvm_lookup_native(HVM* vm, const char* name);
 void hvm_register_builtin_natives(HVM* vm);
+void hvm_register_stdlib(HVM* vm);
+void hvm_register_file_natives(HVM* vm);
 
 #endif

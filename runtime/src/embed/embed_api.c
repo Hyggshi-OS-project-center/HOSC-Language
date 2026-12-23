@@ -60,6 +60,8 @@ int hosc_runtime_run_bytecode(const HBytecode* bc, const HoscRuntimeOptions* opt
         return 1;
     }
 
+    if (options && options->allow_files) hvm_register_file_natives(vm);
+
     exit_code = hvm_execute(vm, bc);
     if (exit_code != 0) {
         fprintf(stderr, "runtime error: %s\n", hvm_last_error(vm));

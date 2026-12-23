@@ -69,24 +69,31 @@ bool hvm_value_equals(HValue left, HValue right) {
     }
 }
 
+static void hvm_print_item(HValue item, int depth);
+
 static void hvm_print_array(HArrayObject* array, int depth) {
     size_t i;
-    if (array->printing || depth > 32) { fputs("[...]", stdout); return; }
+    int is_map = array->base.kind == HOBJ_MAP;
+    if (array->printing || depth > 32) { fputs(is_map ? "{...}" : "[...]", stdout); return; }
     array->printing = 1;
-    fputc('[', stdout);
+    fputc(is_map ? '{' : '[', stdout);
     for (i = 0; i < array->count; ++i) {
-        HValue item = array->items[i];
-        if (i) fputs(", ", stdout);
-        if (item.tag == HVAL_OBJ && item.as.object && item.as.object->kind == HOBJ_ARRAY) {
-            hvm_print_array((HArrayObject*)item.as.object, depth + 1);
-        } else if (item.tag == HVAL_OBJ && item.as.object && item.as.object->kind == HOBJ_STRING) {
-            printf("\"%s\"", ((HStringObject*)item.as.object)->chars);
-        } else {
-            hvm_value_print(item);
-        }
+        if (i) fputs(is_map && i % 2 ? ": " : ", ", stdout);
+        hvm_print_item(array->items[i], depth);
     }
-    fputc(']', stdout);
+    fputc(is_map ? '}' : ']', stdout);
     array->printing = 0;
+}
+
+static void hvm_print_item(HValue item, int depth) {
+    if (item.tag == HVAL_OBJ && item.as.object &&
+        (item.as.object->kind == HOBJ_ARRAY || item.as.object->kind == HOBJ_MAP)) {
+        hvm_print_array((HArrayObject*)item.as.object, depth + 1);
+    } else if (item.tag == HVAL_OBJ && item.as.object && item.as.object->kind == HOBJ_STRING) {
+        printf("\"%s\"", ((HStringObject*)item.as.object)->chars);
+    } else {
+        hvm_value_print(item);
+    }
 }
 
 void hvm_value_print(HValue value) {
@@ -108,7 +115,7 @@ void hvm_value_print(HValue value) {
                 fputs(((HStringObject*)value.as.object)->chars, stdout);
             } else if (value.as.object && value.as.object->kind == HOBJ_NATIVE) {
                 fprintf(stdout, "<native:%s>", ((HNativeObject*)value.as.object)->name);
-            } else if (value.as.object && value.as.object->kind == HOBJ_ARRAY) {
+            } else if (value.as.object && (value.as.object->kind == HOBJ_ARRAY || value.as.object->kind == HOBJ_MAP)) {
                 hvm_print_array((HArrayObject*)value.as.object, 0);
             } else {
                 fputs("<object>", stdout);

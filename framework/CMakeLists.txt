@@ -2,6 +2,7 @@ set(FRAMEWORK_SOURCES
   src/hosc_framework.c
   src/hosc_runtime.c
   src/hosc_modules.c
+  src/hosc_app.c
   ${CMAKE_SOURCE_DIR}/services/src/runtime_gui_backend.c
   ${CMAKE_SOURCE_DIR}/services/src/runtime_gui_backend_console.c
 )
@@ -17,6 +18,9 @@ target_include_directories(hosc_framework
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/services/include
 )
+
+target_link_libraries(hosc_framework PRIVATE hosc_compiler hvm)
+target_compile_definitions(hosc_framework PRIVATE HOSC_APP_MODE=1)
 
 if(WIN32)
   target_link_libraries(hosc_framework

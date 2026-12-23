@@ -58,6 +58,11 @@ func main() {
     print(sign(0))
     if x == 1 { print("end") }
     arrays()
+    shorthand()
+    library()
+    maps()
+    jsons()
+    tasks()
 }
 
 func arrays() {
@@ -91,4 +96,202 @@ func arrays() {
         n = n + 1
     }
     print(keep)
+}
+
+func shorthand() {
+    var n = 10
+    n += 5
+    n -= 3
+    n *= 2
+    n /= 3
+    n %= 5
+    n++
+    n++
+    n--
+    print(n)
+    print(n - -1)
+    var a = [1, 2, 3]
+    a[0] += 10
+    a[1]++
+    var total = 0
+    for v in a {
+        if v == 3 { continue }
+        for w in [1, 2] { total += v * w }
+    }
+    print(a)
+    print(total)
+    for (var i = 0; i < 3; i++) { total++ }
+    print(total)
+}
+
+func risky(n) {
+    var parts = []
+    if n == 0 { throw "zero" }
+    return 10 / n
+}
+
+func early() {
+    try { return "early" } catch e { return e }
+}
+
+func library() {
+    try { print(risky(0)) } catch e { print("caught " + e) }
+    try { print([1][5]) } catch e { print(e) }
+    for i in [1, 2, 3, 4] {
+        try {
+            if i == 2 { continue }
+            if i == 3 { break }
+            print(i)
+        } catch e { print("no") }
+    }
+    try {
+        try { throw [1, 2] } catch a { throw a[1] }
+    } catch b { print(b + 1) }
+    print(early())
+    try { throw "after return" } catch e { print(e) }
+
+    print(int("42") + int(3.9))
+    print(float("2.5") * 2)
+    print(str(7) + str(true))
+    print(substr("Xin chào", 4, 3))
+    print(find("Xin chào", "chào"))
+    let words = split("a,b,,c", ",")
+    print(words)
+    print(join(words, "-"))
+    print(upper("abc") + lower("DEF") + "|" + trim("  x  ") + "|" + replace("aaa", "a", "bb"))
+    print([abs(-3), min(2, 9), max(2, 9), floor(2.7), ceil(2.1), round(2.5)])
+    print(sqrt(16))
+    print(pow(2, 10))
+    let r = random_int(5, 5)
+    print(r)
+    try { print(int("x")) } catch e { print(e) }
+}
+
+func maps() {
+    var user = {
+        "name": "An",
+        "age": 20,
+    }
+    user["age"] += 1
+    user["tags"] = ["a", "b"]
+    print(user)
+    print(len(user))
+    print(keys(user))
+    print(has(user, "name"))
+    print(remove(user, "name"))
+    print(has(user, "name"))
+    print(user["tags"][1])
+    for k in keys(user) { print(k + "=" + str(k == "age")) }
+    try { print(user["missing"]) } catch e { print(e) }
+    try { user[1] = 2 } catch e { print(e) }
+    var empty = {}
+    print(empty)
+
+    // many keys, removals and garbage collection
+    var big = {}
+    for (var i = 0; i < 20000; i++) {
+        big["k" + i] = [i]
+        if i % 2 == 1 { remove(big, "k" + (i - 1)) }
+        if i >= 200 { remove(big, "k" + (i - 199)) }
+    }
+    print(len(big) > 0 && big["k19999"][0] == 19999)
+}
+
+func nothing() {}
+
+func jsons() {
+    print(nil)
+    print(nothing() == nil)
+    var none = nil
+    print(none != nil)
+
+    let data = json.parse(`{"name":"An","tags":["a",1,2.5,true,null],"o":{},"u":"\u0110\ud83d\ude00 \n"}`)
+    print(data["name"] + " " + str(len(data["tags"])))
+    print(data["tags"])
+    print(data["tags"][4] == nil)
+    let encoded = json.stringify(data)
+    print(encoded)
+    print(json.stringify(json.parse(encoded)) == encoded)
+    print(json.stringify({"n": nil, "f": 2.0, "q": "a\"b\\c"}))
+    print(json.parse("  -12  ") + 1)
+
+    let wrong = ["", "{", "[1,]", "01", "'a'", `{"a" 1}`, "1 2", `"\x"`, `"\ud800"`, "tru", "1e999"]
+    var rejected = 0
+    for w in wrong {
+        try { json.parse(w) } catch e { rejected++ }
+    }
+    print(rejected == len(wrong))
+
+    var self = []
+    push(self, self)
+    try { json.stringify(self) } catch e { print(e) }
+
+    var deep = ""
+    for (var i = 0; i < 5000; i++) { deep += "[" }
+    try { json.parse(deep) } catch e { print(find(e, "too deeply nested") >= 0) }
+
+    var last = nil
+    for (var i = 0; i < 5000; i++) {
+        last = json.parse(`{"k":["x",{"y":"z"}],"i":` + i + "}")
+    }
+    print(json.stringify(last))
+}
+
+func worker(name, steps, log) {
+    for (var i = 1; i <= steps; i++) {
+        push(log, name + i)
+        yield()
+    }
+}
+
+func later(ms, name, log) {
+    sleep(ms)
+    push(log, name)
+}
+
+func survivor(log) {
+    try {
+        sleep(1)
+        throw "inside task"
+    } catch e {
+        push(log, e)
+    }
+}
+
+func maker(n, log) {
+    let mine = {"n": [n]}
+    sleep(5)
+    var junk = []
+    for (var i = 0; i < 300; i++) { push(junk, "x" + i) }
+    yield()
+    push(log, mine["n"][0])
+}
+
+func tasks() {
+    var log = []
+    spawn worker("a", 3, log)
+    spawn worker("b", 2, log)
+    push(log, "main")
+    wait_all()
+    print(log)
+
+    var order = []
+    spawn later(60, "slow", order)
+    spawn later(10, "fast", order)
+    wait_all()
+    print(order)
+
+    var caught = []
+    spawn survivor(caught)
+    wait_all()
+    print(caught)
+
+    var sums = []
+    for (var i = 0; i < 200; i++) { spawn maker(i, sums) }
+    wait_all()
+    var total = 0
+    for v in sums { total += v }
+    print(total)
+    wait_all()
+    spawn later(100000, "never", order) // main returning ends the program
 }

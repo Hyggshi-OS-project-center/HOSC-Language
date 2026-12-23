@@ -26,3 +26,58 @@ end
 8
 [[...]]
 [["item 0"], ["item 10000"], ["item 20000"], ["item 30000"]]
+4
+5
+[11, 3, 3]
+33
+36
+caught zero
+array index out of range or not an int
+1
+3
+early
+after return
+45
+5.000000
+7true
+chà
+4
+["a", "b", "", "c"]
+a-b--c
+ABCdef|x|bbbbbb
+[3, 2, 9, 2, 3, 3]
+4.000000
+1024.000000
+5
+int: the text is not a number
+{"name": "An", "age": 21, "tags": ["a", "b"]}
+3
+["name", "age", "tags"]
+true
+true
+false
+b
+age=true
+tags=false
+the map has no key "missing"
+a map key must be a string
+{}
+true
+nil
+true
+false
+An 5
+["a", 1, 2.500000, true, nil]
+true
+{"name":"An","tags":["a",1,2.5,true,null],"o":{},"u":"Đ😀 \n"}
+true
+{"n":null,"f":2.0,"q":"a\"b\\c"}
+-11
+true
+json.stringify: a value contains itself
+true
+{"k":["x",{"y":"z"}],"i":4999}
+["main", "a1", "b1", "a2", "b2", "a3"]
+["fast", "slow"]
+["inside task"]
+19900

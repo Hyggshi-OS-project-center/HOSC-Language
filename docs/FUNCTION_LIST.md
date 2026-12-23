@@ -1,6 +1,6 @@
-﻿# Function List
+# Function List
 
-Generated from the source tree on 2026-12-22.
+Generated from the source tree on 2026-12-23.
 
 ## HOSC functions
 
@@ -12,9 +12,21 @@ Generated from the source tree on 2026-12-22.
 | `len(x)` | Items in an array, or characters in a string |
 | `push(a, x)` | Append to an array |
 | `pop(a)` | Remove and return the last item |
+| `has` `keys` `remove` | Maps |
+| `yield` `sleep` `wait_all` | Tasks |
+| `http.get` `http.post` | Network (needs libcurl) |
+| `json.parse` `json.stringify` | JSON |
+| `str` `int` `float` | Convert values |
+| `substr` `find` `split` `join` `replace` `upper` `lower` `trim` | Strings |
+| `abs` `min` `max` `floor` `ceil` `round` `sqrt` `pow` `random` `random_int` | Math |
+| `input` `read_file` `write_file` `file_exists` | Input and files |
 | `audio.play(path)` | Play audio and wait until done |
 
-### GUI framework (`hosc_framework`)
+### GUI apps (`hosc_framework`, `gui.*`)
+
+`gui.open`, `gui.running`, `gui.clear`, `gui.rect`, `gui.label`, `gui.button`, `gui.image`, `gui.show`, `gui.close`, `gui.mouse_x`, `gui.mouse_y`, `gui.mouse_down`, `gui.key`, `gui.width`, `gui.height`
+
+### Older command scripts
 
 Read from `framework/src/hosc_framework.c`; the commands were not run individually.
 
@@ -22,22 +34,22 @@ Read from `framework/src/hosc_framework.c`; the commands were not run individual
 
 ## Source code functions
 
-Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and third-party folders. Total: 1044 (a name found in several files counts once per file).
+Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and third-party folders. Total: 1076 (a name found in several files counts once per file).
 
 | Module | Functions |
 |---|---|
 | `bootstrap` | 183 |
 | `cli` | 19 |
-| `compiler` | 186 |
+| `compiler` | 196 |
 | `core` | 3 |
-| `framework` | 306 |
+| `framework` | 324 |
 | `legacy` | 42 |
 | `runtime` | 10 |
-| `services` | 135 |
+| `services` | 137 |
 | `tests` | 12 |
 | `tools` | 45 |
 | `vm` | 64 |
-| `vscode-extension` | 39 |
+| `vscode-extension` | 41 |
 
 ## bootstrap
 
@@ -447,6 +459,7 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `sb_steal`
 - `skip_spaces`
 - `starts_with_word`
+- `warn_dead_top_level`
 
 ### `compiler/src/lexer.c`
 
@@ -463,11 +476,13 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 
 ### `compiler/src/parser.c`
 
+- `adjacent_pair`
 - `advance_tok`
 - `append_text`
 - `check`
 - `check_depth_enter`
 - `check_depth_leave`
+- `compound_ahead`
 - `consume_statement_end`
 - `count_tokens`
 - `create_ast_node_at`
@@ -479,6 +494,10 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `free_node_list`
 - `is_assignment_start`
 - `is_at_end`
+- `is_simple`
+- `make_decl`
+- `make_name`
+- `make_node`
 - `make_string_expr`
 - `match`
 - `min_edit_distance`
@@ -489,11 +508,13 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `parse_block`
 - `parse_break_or_continue`
 - `parse_comparison`
+- `parse_compound`
 - `parse_equality`
 - `parse_expr_statement_core`
 - `parse_expression`
 - `parse_factor`
 - `parse_for`
+- `parse_for_in`
 - `parse_function`
 - `parse_identifier_path`
 - `parse_if`
@@ -527,6 +548,7 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `parser_parse_statement`
 - `parser_set_error`
 - `peek_type`
+- `step_ahead`
 - `token_starts_statement`
 
 ### `compiler/src/sema/symbol_table.c`
@@ -664,6 +686,26 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `module_registry_add`
 - `module_unload`
 
+### `framework/src/hosc_app.c`
+
+- `as_string`
+- `color`
+- `gui_button`
+- `gui_clear`
+- `gui_close`
+- `gui_image`
+- `gui_key`
+- `gui_label`
+- `gui_mouse_down`
+- `gui_mouse_x`
+- `gui_mouse_y`
+- `gui_open`
+- `gui_rect`
+- `gui_running`
+- `gui_show`
+- `hosc_app_run`
+- `ints`
+
 ### `framework/src/hosc_framework.c`
 
 - `add_instruction`
@@ -686,6 +728,7 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `handle_media_player_clicks`
 - `handle_mouse_move_events`
 - `handle_seekbar_clicks`
+- `is_app_script`
 - `load_embedded_program`
 - `load_hbc_file`
 - `main`
@@ -1070,6 +1113,8 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 
 ### `services/src/runtime_gui_backend_x11.c`
 
+- `hvm_gui_x11_begin_frame`
+- `hvm_gui_x11_end_frame`
 - `x11_available`
 - `x11_create_window`
 - `x11_destroy_window`
@@ -1310,6 +1355,7 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `runProgram`
 - `scopesRequest`
 - `setBreakPointsRequest`
+- `spawnRunner`
 - `stackTraceRequest`
 - `stepInRequest`
 - `stepOutRequest`
@@ -1323,6 +1369,10 @@ Function definitions in `.c`, `.cpp` and `.ts` files, excluding build, bin and t
 - `deactivate`
 - `provideDebugConfigurations`
 - `resolveDebugConfiguration`
+
+### `vscode-extension/src/findTool.ts`
+
+- `findTool`
 
 ### `vscode-extension/src/hoscCompiler.ts`
 

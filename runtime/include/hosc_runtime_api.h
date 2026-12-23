@@ -8,6 +8,7 @@
 typedef struct HoscRuntimeOptions {
     bool trace;
     bool enable_gc;
+    bool allow_files; /* read_file, write_file, file_exists */
 } HoscRuntimeOptions;
 
 int hosc_runtime_run_file(const char* path, const HoscRuntimeOptions* options);

@@ -93,6 +93,10 @@ int hvm_gui_backend_register(HVM_GuiBackend* backend);
 const HVM_GuiBackend* hvm_gui_backend_select(void);
 const HVM_GuiBackend* hvm_gui_backend_get(void);
 
+/* X11 double buffering */
+void hvm_gui_x11_begin_frame(HVM_GuiBackendWindow* window);
+void hvm_gui_x11_end_frame(HVM_GuiBackendWindow* window);
+
 /* Built-in backends */
 extern HVM_GuiBackend hvm_gui_backend_console;
 extern HVM_GuiBackend hvm_gui_backend_win32;

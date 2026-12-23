@@ -3613,6 +3613,26 @@ static void print_usage(const char* exe_name) {
     printf("    frames <= 0 means infinite loop until window close event.\n");
 }
 
+#ifdef HOSC_APP_MODE /* set by CMake; needs the compiler and HVM libraries */
+int hosc_app_run(const char* path, const char* base_dir);
+
+/* A script that calls gui.* (outside comments) is a full-language app. */
+static int is_app_script(const char* path) {
+    char line[2048];
+    int found = 0;
+    FILE* file = fopen(path, "rb");
+    if (!file) return 0;
+    while (!found && fgets(line, sizeof(line), file)) {
+        char* comment = strstr(line, "//");
+        if (comment) *comment = '\0';
+        found = strstr(line, "gui.") != NULL;
+    }
+    fclose(file);
+    return found;
+}
+
+#endif
+
 int main(int argc, char** argv) {
     HOSCRuntimeConfig config;
     HOSCRuntimeContext* runtime;
@@ -3626,6 +3646,20 @@ int main(int argc, char** argv) {
     char runtime_base_dir[1024];
     const char* input_script = NULL;
     const char* input_extension = NULL;
+
+#ifdef HOSC_APP_MODE
+    if (argc >= 3 && strcmp(argv[1], "run") == 0 && is_app_script(argv[2])) {
+        char base[1024] = ".";
+        const char* slash = strrchr(argv[2], '/');
+        const char* backslash = strrchr(argv[2], '\\');
+        if (backslash && (!slash || backslash > slash)) slash = backslash;
+        if (slash && (size_t)(slash - argv[2]) < sizeof(base)) {
+            memcpy(base, argv[2], (size_t)(slash - argv[2]));
+            base[slash - argv[2]] = '\0';
+        }
+        return hosc_app_run(argv[2], base);
+    }
+#endif
 
     program = (Program*)calloc(1, sizeof(Program));
     if (!program) {

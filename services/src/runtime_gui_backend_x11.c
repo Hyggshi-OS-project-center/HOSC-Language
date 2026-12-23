@@ -50,6 +50,10 @@ struct HVM_GuiBackendWindow {
     Display* display;
     Window window;
     GC gc;
+    Drawable target;   /* window, or back buffer while a frame is being drawn */
+    Pixmap buffer;
+    int buffer_w;
+    int buffer_h;
     int screen;
     int width;
     int height;
@@ -260,6 +264,8 @@ static HVM_GuiBackendWindow* x11_create_window(const char* title, int width, int
     
     /* Create GC */
     win->gc = XCreateGC(win->display, win->window, 0, NULL);
+        win->target = win->window;
+        win->buffer = 0;
     
     /* Handle WM_DELETE_WINDOW */
     wm_delete = XInternAtom(win->display, "WM_DELETE_WINDOW", False);
@@ -388,6 +394,40 @@ static void x11_request_repaint(HVM_GuiBackendWindow* w) {
 #endif
 }
 
+/* Off-screen frame so that redrawing a whole window does not flicker. */
+void hvm_gui_x11_begin_frame(HVM_GuiBackendWindow* w) {
+#if HAS_X11
+    struct HVM_GuiBackendWindow* win = (struct HVM_GuiBackendWindow*)w;
+    XWindowAttributes wa;
+    if (!win || !win->window || !XGetWindowAttributes(win->display, win->window, &wa)) return;
+    if (win->buffer && (win->buffer_w != wa.width || win->buffer_h != wa.height)) {
+        XFreePixmap(win->display, win->buffer);
+        win->buffer = 0;
+    }
+    if (!win->buffer) {
+        win->buffer = XCreatePixmap(win->display, win->window, (unsigned)wa.width, (unsigned)wa.height, (unsigned)wa.depth);
+        win->buffer_w = wa.width;
+        win->buffer_h = wa.height;
+    }
+    win->target = win->buffer;
+#else
+    (void)w;
+#endif
+}
+
+void hvm_gui_x11_end_frame(HVM_GuiBackendWindow* w) {
+#if HAS_X11
+    struct HVM_GuiBackendWindow* win = (struct HVM_GuiBackendWindow*)w;
+    if (!win || !win->window || win->target == win->window) return;
+    XCopyArea(win->display, win->buffer, win->window, win->gc, 0, 0,
+              (unsigned)win->buffer_w, (unsigned)win->buffer_h, 0, 0);
+    XFlush(win->display);
+    win->target = win->window;
+#else
+    (void)w;
+#endif
+}
+
 static double x11_now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -439,7 +479,7 @@ static void x11_draw_text(HVM_GuiBackendWindow* w, int x, int y, const char* tex
     {
         Visual* vis = DefaultVisual(win->display, win->screen);
         Colormap cmap = DefaultColormap(win->display, win->screen);
-        XftDraw* xd = XftDrawCreate(win->display, win->window, vis, cmap);
+        XftDraw* xd = XftDrawCreate(win->display, win->target, vis, cmap);
         if (!xd) return;
         XRenderColor xrc;
         XftColor col;
@@ -458,7 +498,7 @@ static void x11_draw_text(HVM_GuiBackendWindow* w, int x, int y, const char* tex
 #else
     if (win->gc) {
         XSetForeground(win->display, win->gc, x11_rgb(r, g, b));
-        XDrawString(win->display, win->window, win->gc, x, y + size, text, (int)strlen(text));
+        XDrawString(win->display, win->target, win->gc, x, y + size, text, (int)strlen(text));
         XFlush(win->display);
     }
 #endif
@@ -471,7 +511,7 @@ static void x11_draw_rect(HVM_GuiBackendWindow* w, int x, int y, int ww, int hh,
     struct HVM_GuiBackendWindow* win = (struct HVM_GuiBackendWindow*)w;
     if (!win || !win->window || !win->gc) return;
     XSetForeground(win->display, win->gc, x11_rgb(r, g, b));
-    XFillRectangle(win->display, win->window, win->gc, x, y, ww, hh);
+    XFillRectangle(win->display, win->target, win->gc, x, y, ww, hh);
 #endif
 }
 
@@ -482,7 +522,7 @@ static void x11_draw_rect_outline(HVM_GuiBackendWindow* w, int x, int y, int ww,
     if (!win || !win->window || !win->gc) return;
     (void)border_width;
     XSetForeground(win->display, win->gc, x11_rgb(r, g, b));
-    XDrawRectangle(win->display, win->window, win->gc, x, y, ww, hh);
+    XDrawRectangle(win->display, win->target, win->gc, x, y, ww, hh);
 #endif
 }
 
@@ -497,13 +537,13 @@ static void x11_draw_round_rect(HVM_GuiBackendWindow* w, int x, int y, int ww, i
     /* Fill */
     if (fill_r >= 0 || fill_g >= 0 || fill_b >= 0) {
         XSetForeground(win->display, win->gc, x11_rgb(fill_r, fill_g, fill_b));
-        XFillRectangle(win->display, win->window, win->gc, x, y, ww, hh);
+        XFillRectangle(win->display, win->target, win->gc, x, y, ww, hh);
     }
     
     /* Border */
     if (border_width > 0) {
         XSetForeground(win->display, win->gc, x11_rgb(border_r, border_g, border_b));
-        XDrawRectangle(win->display, win->window, win->gc, x, y, ww, hh);
+        XDrawRectangle(win->display, win->target, win->gc, x, y, ww, hh);
     }
 #endif
 }
@@ -618,7 +658,7 @@ static void x11_draw_image(HVM_GuiBackendWindow* w, int x, int y, int dst_w, int
      * the buffer contains so it converts correctly for the wire. */
     ximage->byte_order = x11_host_is_lsb_first() ? LSBFirst : MSBFirst;
 
-    XPutImage(win->display, win->window, win->gc, ximage, 0, 0, x, y, dst_w, dst_h);
+    XPutImage(win->display, win->target, win->gc, ximage, 0, 0, x, y, dst_w, dst_h);
     XDestroyImage(ximage); /* also frees buf via free() */
 #else
     (void)w; (void)x; (void)y; (void)dst_w; (void)dst_h; (void)image_path;

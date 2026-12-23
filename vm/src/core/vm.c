@@ -4,6 +4,7 @@
 #include <string.h>
 
 static bool hvm_opcode_has_u16_operand(HOpcode opcode) {
+    if (opcode == OP_TRY || opcode == OP_SPAWN) return true;
     switch (opcode) {
         case OP_CONSTANT:
         case OP_GET_LOCAL:
@@ -42,7 +43,7 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
         HOpcode opcode = (HOpcode)(*cursor++);
         uint16_t operand = 0;
 
-        if (opcode > OP_SET_INDEX) {
+        if (opcode > OP_SPAWN) {
             hvm_set_error(vm, "invalid opcode in bytecode");
             return false;
         }
@@ -57,6 +58,12 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
         }
 
         switch (opcode) {
+            case OP_TRY:
+                if (operand >= function->code_size) {
+                    hvm_set_error(vm, "handler target out of range");
+                    return false;
+                }
+                break;
             case OP_CONSTANT:
                 if (operand >= bc->constant_count) {
                     hvm_set_error(vm, "constant index out of range");
@@ -180,6 +187,7 @@ void hvm_destroy(HVM* vm) {
     if (!vm) {
         return;
     }
+    hvm_free_tasks(vm);
     free(vm->natives);
     hvm_free_all_objects(vm);
     free(vm);
@@ -199,6 +207,9 @@ int hvm_execute_entry(HVM* vm) {
     if (!hvm_push_frame(vm, vm->loaded_bc->entry_function_index, 0, vm->stack)) {
         return 1;
     }
+    vm->handler_count = 0;
+    vm->has_thrown = false;
+    hvm_free_tasks(vm);
     return hvm_interpret_loop(vm);
 }
 

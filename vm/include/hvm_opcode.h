@@ -40,6 +40,12 @@ static inline const char* hvm_opcode_name(HOpcode opcode) {
         case OP_APPEND: return "OP_APPEND";
         case OP_GET_INDEX: return "OP_GET_INDEX";
         case OP_SET_INDEX: return "OP_SET_INDEX";
+        case OP_TRY: return "OP_TRY";
+        case OP_END_TRY: return "OP_END_TRY";
+        case OP_THROW: return "OP_THROW";
+        case OP_MAP: return "OP_MAP";
+        case OP_MAP_PUT: return "OP_MAP_PUT";
+        case OP_SPAWN: return "OP_SPAWN";
         default: return "OP_UNKNOWN";
     }
 }

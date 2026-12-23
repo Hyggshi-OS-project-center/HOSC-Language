@@ -13,7 +13,8 @@ typedef bool (*HNativeFn)(struct HVM* vm, int argc, const struct HValue* argv, s
 typedef enum HObjectKind {
     HOBJ_STRING = 1,
     HOBJ_NATIVE = 2,
-    HOBJ_ARRAY = 3
+    HOBJ_ARRAY = 3,
+    HOBJ_MAP = 4
 } HObjectKind;
 
 typedef struct HObject {
@@ -43,12 +44,18 @@ typedef struct HArrayObject {
     size_t capacity;
     struct HArrayObject* gray_next; /* GC work list, avoids C recursion */
     uint8_t printing;               /* guards self-referencing arrays */
+    uint32_t* slots;                /* maps only: pair number + 1, 0 = empty */
+    size_t slot_count;              /* maps only: a power of two */
 } HArrayObject;
 
 struct HVM;
 
 HArrayObject* hvm_array_new(struct HVM* vm);
 bool hvm_array_push(HArrayObject* array, const struct HValue* value);
+HArrayObject* hvm_map_new(struct HVM* vm);
+struct HValue* hvm_map_get(const HArrayObject* map, const HStringObject* key);
+bool hvm_map_put(HArrayObject* map, const struct HValue* key, const struct HValue* value);
+bool hvm_map_remove(HArrayObject* map, const HStringObject* key);
 void* hvm_allocate_object(struct HVM* vm, size_t size, HObjectKind kind);
 void hvm_free_object(HObject* object);
 HStringObject* hvm_string_new(struct HVM* vm, const char* chars, uint32_t length);

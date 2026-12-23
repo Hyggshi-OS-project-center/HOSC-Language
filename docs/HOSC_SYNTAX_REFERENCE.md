@@ -44,7 +44,8 @@ break continue switch case default print prints window text true false
 | raw string | `` `multi-line` `` | No escapes except `` \` `` |
 | bool | `true`, `false` | |
 | array | `[1, "a", [2]]` | See Arrays |
-| nil | | Result of a function that returns no value; there is no `nil` keyword |
+| map | `{"name": "An"}` | See Maps |
+| nil | `nil` | "No value"; also what a function without `return` gives |
 
 In conditions only `false` and `nil` are false. `0` and `""` are **true**.
 
@@ -76,7 +77,7 @@ A variable must be initialized when declared. A `{ }` block creates a new scope,
 - `%` works on ints only. Dividing by zero is a runtime error.
 - `==` between an int and a float is always `false` (`1 == 1.0`).
 - `+` joins a string with a string or number: `"v=" + 1.5`. Joining a string with a bool is an error.
-- There is no `+=`, `-=`, `++` or `--`.
+- `+=` `-=` `*=` `/=` `%=` `++` `--` are statements, not values: `x = y++` is not allowed. The left side is a name or `name[index]` (both simple).
 
 ## 6. Arrays
 
@@ -99,7 +100,91 @@ print(grid)          // [[1, 2], [9, 4]]
 - The `[` of an index must be on the same line as the expression before it.
 - Strings cannot be indexed yet.
 
-## 7. Printing
+## 7. Maps
+
+```hosc
+var user = {"name": "An", "age": 20}
+user["age"] += 1           // change
+user["city"] = "Hue"       // add
+if has(user, "city") { remove(user, "city") }
+for key in keys(user) {
+    print(key + ": " + user[key])
+}
+```
+
+- Keys are strings. Values can be anything.
+- Reading a missing key is an error; check with `has` or use `try`.
+- `keys` returns keys in the order they were added. `len` counts the entries.
+- Like arrays, maps are not copied on assignment, and `==` checks for the same map.
+- `{` starts a map only where a value is expected. There is no `user.name` form.
+
+## 8. JSON
+
+```hosc
+let data = json.parse(`{"name": "An", "scores": [8, 9], "email": null}`)
+print(data["name"])
+print(data["email"] == nil)          // true
+data["scores"][0] = 10
+let encoded = json.stringify(data)
+print(encoded)                       // {"name":"An","scores":[10,9],"email":null}
+```
+
+| JSON | HOSC |
+|---|---|
+| object | map |
+| array | array |
+| string | string |
+| number | int; float if it has `.` or an exponent, or is too big for an int |
+| `true`, `false` | bool |
+| `null` | `nil` |
+
+- Write JSON text in backquotes so the double quotes need no escaping.
+- Invalid input is an error you can catch; the message gives the byte position.
+- `json.stringify` writes compact text. It rejects values that contain themselves, NaN and infinity.
+- Nesting is limited to 128 levels, and `\u0000` is not supported.
+
+## 9. Tasks
+
+`spawn` runs a function as its own task. Tasks take turns on a single thread.
+
+```hosc
+func count(name, log) {
+    for (var i = 1; i <= 3; i++) {
+        push(log, name + i)
+        yield()                 // let other tasks run
+    }
+}
+
+func main() {
+    var log = []
+    spawn count("a", log)
+    spawn count("b", log)
+    wait_all()
+    print(log)                  // ["a1", "b1", "a2", "b2", "a3", "b3"]
+}
+```
+
+- A task switches only at `yield()`, `sleep(ms)`, `wait_all()`, `gui.show()` or an HTTP request. A long loop without them blocks everything else.
+- **The program ends when `main` returns**, so call `wait_all()` to let tasks finish.
+- Tasks return nothing; share results through an array or map.
+- An uncaught error in any task stops the program. `try` works inside a task.
+- `input()`, file functions and `audio.play` still block all tasks.
+
+## 10. HTTP
+
+```hosc
+let response = http.get("https://example.com")
+print(response["status"])
+print(response["body"])
+let sent = http.post("https://example.com/api", json.stringify({"a": 1}), "application/json")
+```
+
+- The result is a map with `status` and `body`. A 404 is a normal result; only a failed connection is an error.
+- Only `http` and `https` are allowed. Redirects are followed, the timeout is 30 s and the body limit is 16 MB. Binary responses are not supported.
+- Only the calling task waits. In a `gui.*` app, `spawn` the request so the window stays responsive.
+- Needs libcurl when building. Without it, the call reports an error.
+
+## 11. Printing
 
 ```hosc
 print("total = " + 10)
@@ -110,7 +195,7 @@ prints[`
 `]
 ```
 
-## 8. Conditionals
+## 12. Conditionals
 
 ```hosc
 if n < 0 {
@@ -138,7 +223,7 @@ switch (day) {
 
 `switch` requires parentheses. There is **no fall-through**. `break` leaves the `switch`, not the surrounding loop.
 
-## 9. Loops
+## 13. Loops
 
 ```hosc
 while i < 10 {
@@ -158,7 +243,17 @@ for i < 20 {           // condition only
 
 Each of the three parts may be left empty: `for (;;) { ... }`.
 
-## 10. Functions
+`for x in list` visits each item of an array:
+
+```hosc
+for name in ["a", "b"] {
+    print(name)
+}
+```
+
+It works on arrays only. `x` is a copy of the item, so assigning to it does not change the array.
+
+## 14. Functions
 
 ```hosc
 func fact(n) {
@@ -169,7 +264,7 @@ func fact(n) {
 
 No type declarations. The argument count must match. Functions can be called before they are defined and can recurse. Each function has at most 256 local variables, including parameters.
 
-## 11. Imports
+## 15. Imports
 
 ```hosc
 import "utils.hosc"    // path relative to the importing file
@@ -178,24 +273,97 @@ import lib.math        // same as lib/math.hosc
 
 Each module is loaded once. All modules share one namespace.
 
-## 12. Built-in functions (HVM)
+## 16. Built-in functions (HVM)
 
 | Function | Notes |
 |---|---|
 | `print(x)` | Prints one value |
-| `len(x)` | Items in an array, or Unicode characters in a string |
+| `len(x)` | Items in an array or map, or Unicode characters in a string |
+| `has(m, key)`, `keys(m)`, `remove(m, key)` | Maps; `remove` returns `false` if the key was absent |
 | `push(a, x)` | Appends `x` to the array |
 | `pop(a)` | Removes and returns the last item; error if empty |
+| `str(x)`, `int(x)`, `float(x)` | Convert; a bad number is an error |
+| `substr(s, start, count)`, `find(s, part)` | Positions count characters; `find` gives -1 if absent |
+| `split(s, sep)`, `join(a, sep)`, `replace(s, old, new)` | Split, join, replace |
+| `upper(s)`, `lower(s)`, `trim(s)` | `upper`/`lower` change ASCII letters only, not accented ones |
+| `abs` `min` `max` `floor` `ceil` `round` | `floor`, `ceil`, `round` return an int |
+| `sqrt(x)`, `pow(a, b)` | Return a float |
+| `random()`, `random_int(low, high)` | 0 to 1; or an int including both ends. Not for security |
+| `json.parse(s)`, `json.stringify(v)` | See JSON |
+| `yield()`, `sleep(ms)`, `wait_all()` | See Tasks |
+| `http.get(url)`, `http.post(url, body, type)` | See HTTP |
+| `input(prompt)` | Read one line; error at end of input |
+| `read_file(path)`, `write_file(path, text)`, `file_exists(path)` | Paths are relative to the working directory |
 | `audio.play("a.mp3")` | Plays and waits until done; returns `true`/`false` |
 | `audio.play({ src: "a.mp3" })` | Config form; only `src` has an effect |
 
 `browser.open` and `text.create` pass `check` but the default HVM cannot run them. `window.create` cannot be parsed because `window` is a keyword.
 
-## 13. GUI scripts (framework)
+## 17. GUI apps (framework)
 
-Files containing `window(`, `text(`, `loop(`, `on_click(`, `on_key(` and similar must be run with `framework/bin/hosc_framework`, not `hosc` (error H003). It is a **separate interpreter** and may not support all of the syntax above. See `framework/examples/`.
+A script that calls `gui.*` runs in `hosc_framework` with the **full language**:
 
-## 14. Common error codes
+```bash
+hosc_framework run framework/examples/counter_app.hosc
+```
+
+```hosc
+func main() {
+    gui.open("Demo", 320, 200)
+    var count = 0
+    while gui.running() {
+        gui.clear([24, 28, 40])
+        gui.label(20, 20, count, [255, 255, 255])
+        if gui.button(20, 60, 100, 40, "+1") { count++ }
+        gui.show()
+    }
+}
+```
+
+| Function | Purpose |
+|---|---|
+| `gui.open(title, width, height)` | Open the window; `false` if there is no display |
+| `gui.running()` | Read input for this frame; `false` once the window closes |
+| `gui.clear(color)` | Start a frame and fill the background |
+| `gui.rect(x, y, w, h, color)` | Filled rectangle |
+| `gui.label(x, y, text, color)` | Text or number |
+| `gui.button(x, y, w, h, text)` | Draw a button; `true` when clicked |
+| `gui.image(x, y, w, h, path)` | Image, path relative to the script |
+| `gui.show()` | Display the frame and wait about 16 ms |
+| `gui.width()`, `gui.height()` | Current window size; use them so the layout follows resizing |
+| `gui.close()` | Make `gui.running()` return `false` |
+| `gui.mouse_x()`, `gui.mouse_y()`, `gui.mouse_down()` | Mouse state |
+| `gui.key()` | Key code pressed this frame, or 0. Codes differ between Windows and X11 |
+
+A color is `[r, g, b]`, 0 to 255. These functions need `hosc_framework` built with CMake; `hosc run` does not provide them.
+
+**Older command scripts** (`window(...)`, `text(...)`, `loop()`) still run as before. That interpreter has no variables, `if` or functions.
+
+File and network functions work under `hosc run` and `hosc_framework`. Other programs that embed the VM must enable them (`allow_files`).
+
+## 18. Errors
+
+```hosc
+func divide(a, b) {
+    if b == 0 { throw "cannot divide by zero" }
+    return a / b
+}
+
+func main() {
+    try {
+        print(divide(1, 0))
+    } catch err {
+        print("Problem: " + err)
+    }
+}
+```
+
+- `try` catches both `throw` and runtime errors, including ones inside called functions. A runtime error arrives as its message string.
+- `throw` accepts a value. To re-throw, write `throw err`.
+- There is no `finally`.
+- An uncaught error stops the program and reports the file, line and function.
+
+## 19. Common error codes
 
 | Code | Meaning |
 |---|---|
@@ -213,6 +381,6 @@ Files containing `window(`, `text(`, `loop(`, `on_click(`, `on_key(` and similar
 | H208 | Warning: code outside a `func` |
 | H900 | Internal code generation error |
 
-## 15. Not available yet
+## 20. Not available yet
 
-Maps, structs/classes, closures, nested functions, global variables, type declarations, keyboard input.
+Structs/classes, closures, nested functions, global variables, type declarations, parallel threads.

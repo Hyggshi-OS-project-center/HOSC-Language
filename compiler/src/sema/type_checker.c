@@ -3,6 +3,7 @@
  * Purpose: HOSC Semantic Analysis and Type Checker implementation.
  */
 
+#include "hosc_builtins.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,9 +124,18 @@ static HoscType check_expression(SemaContext *ctx, ASTNode *node) {
             return node->data.unary_op.op == TOKEN_BANG ? TYPE_BOOL : operand;
         }
 
+        case AST_NIL:
+            return TYPE_ANY;
+
         case AST_ARRAY: {
             ASTNodeList *item;
             for (item = node->data.array.elements; item; item = item->next) check_expression(ctx, item->node);
+            return TYPE_ANY;
+        }
+
+        case AST_MAP: {
+            ASTNodeList *item;
+            for (item = node->data.map.pairs; item; item = item->next) check_expression(ctx, item->node);
             return TYPE_ANY;
         }
 
@@ -166,8 +176,7 @@ static HoscType check_expression(SemaContext *ctx, ASTNode *node) {
                 return TYPE_ERROR;
             }
 
-            if ((sym->kind == SYMBOL_FUNC || strcmp(callee, "len") == 0 || strcmp(callee, "push") == 0 ||
-                 strcmp(callee, "pop") == 0) && sym->param_count != arg_count) {
+            if ((sym->kind == SYMBOL_FUNC || hosc_builtin_arity(callee) >= 0) && sym->param_count != arg_count) {
                 char msg[256];
                 snprintf(msg, sizeof(msg), "function '%s' expects %zu arguments, but %zu were provided",
                     callee, sym->param_count, arg_count);
@@ -205,6 +214,12 @@ static void check_statement(SemaContext *ctx, ASTNode *node) {
             bool is_var = node->data.variable_declaration.is_var;
             HoscType val_t = check_expression(ctx, node->data.variable_declaration.value);
 
+            if (strcmp(ident, "nil") == 0) {
+                hosc_diag_bag_add(ctx->diagnostics, HOSC_DIAG_ERROR, "H202", ctx->file_path, node_span(node),
+                                  "'nil' is reserved and cannot be a variable name");
+                ctx->has_errors = true;
+            }
+
             if (hosc_symbol_table_lookup_current(ctx->current_scope, ident)) {
                 char msg[256];
                 snprintf(msg, sizeof(msg), "symbol '%s' is already declared in this scope", ident);
@@ -240,6 +255,35 @@ static void check_statement(SemaContext *ctx, ASTNode *node) {
                 hosc_diag_bag_add(ctx->diagnostics, HOSC_DIAG_ERROR, "H203", ctx->file_path, node_span(node), msg);
                 ctx->has_errors = true;
             }
+            break;
+        }
+
+        case AST_SPAWN: {
+            ASTNode* call = node->data.throw_stmt.value;
+            Symbol* target = hosc_symbol_table_lookup(ctx->current_scope, call->data.call_expr.callee);
+            check_expression(ctx, call);
+            if (target && target->kind != SYMBOL_FUNC) {
+                hosc_diag_bag_add(ctx->diagnostics, HOSC_DIAG_ERROR, "H208", ctx->file_path, node_span(node),
+                                  "'spawn' needs a function you defined");
+                ctx->has_errors = true;
+            }
+            break;
+        }
+
+        case AST_THROW:
+            check_expression(ctx, node->data.throw_stmt.value);
+            break;
+
+        case AST_TRY: {
+            SymbolTable* outer;
+            check_statement(ctx, node->data.try_stmt.body);
+            outer = ctx->current_scope;
+            ctx->current_scope = hosc_symbol_table_create(outer);
+            hosc_symbol_table_define(ctx->current_scope, node->data.try_stmt.name, SYMBOL_VAR, TYPE_ANY, false, 0,
+                                     node->line, node->column);
+            check_statement(ctx, node->data.try_stmt.handler);
+            hosc_symbol_table_free(ctx->current_scope);
+            ctx->current_scope = outer;
             break;
         }
 
@@ -362,9 +406,14 @@ bool hosc_type_check(ASTNode *ast, HDiagnosticBag *diagnostics, const char *file
         }
 
         /* Registered after user functions, so an existing func len/push/pop still wins. */
-        hosc_symbol_table_define(ctx.global_scope, "len", SYMBOL_BUILTIN, TYPE_INT, true, 1, 0, 0);
-        hosc_symbol_table_define(ctx.global_scope, "push", SYMBOL_BUILTIN, TYPE_VOID, true, 2, 0, 0);
-        hosc_symbol_table_define(ctx.global_scope, "pop", SYMBOL_BUILTIN, TYPE_ANY, true, 1, 0, 0);
+        {
+            /* Registered after user functions, so a user's own name still wins. */
+            size_t l, count;
+            const HoscBuiltin* library = hosc_builtins(&count);
+            for (l = 0; l < count; ++l)
+                hosc_symbol_table_define(ctx.global_scope, library[l].name, SYMBOL_BUILTIN, TYPE_ANY, true,
+                                         (size_t)library[l].arity, 0, 0);
+        }
 
         /* Pass 2: Function Bodies */
         for (decl = ast->data.program.declarations; decl != NULL; decl = decl->next) {

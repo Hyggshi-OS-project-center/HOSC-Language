@@ -115,6 +115,7 @@ void hosc_gui_flush(void);
 void hosc_gui_pump_events(void);
 bool hosc_gui_poll_event(HOSCGUIEvent* out_event);
 bool hosc_gui_is_running(void);
+void hosc_gui_window_size(int* width, int* height);
 bool hosc_audio_play_file(const char* audio_path, bool async_play);
 void hosc_audio_stop(void);
 bool hosc_gui_pick_audio_file(char* out_path, size_t out_cap);

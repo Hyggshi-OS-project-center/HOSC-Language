@@ -44,7 +44,13 @@ typedef enum HOpcode {
     OP_ARRAY = 31,
     OP_APPEND = 32,
     OP_GET_INDEX = 33,
-    OP_SET_INDEX = 34
+    OP_SET_INDEX = 34,
+    OP_TRY = 35,
+    OP_END_TRY = 36,
+    OP_THROW = 37,
+    OP_MAP = 38,
+    OP_MAP_PUT = 39,
+    OP_SPAWN = 40
 } HOpcode;
 
 typedef enum HBCConstTag {
@@ -110,6 +116,11 @@ typedef struct HBytecode {
     HBCFunction* functions;
     size_t code_size;
     uint8_t* code;
+    /* Source map for error messages; NULL for bytecode loaded from a file. */
+    uint32_t* lines;       /* one per code byte */
+    uint16_t* line_files;  /* index into files, one per code byte */
+    char** files;
+    size_t file_count;
 } HBytecode;
 
 static inline void hbytecode_init(HBytecode* bc) {
@@ -131,6 +142,10 @@ static inline void hbytecode_free(HBytecode* bc) {
     free(bc->globals);
     free(bc->functions);
     free(bc->code);
+    free(bc->lines);
+    free(bc->line_files);
+    for (i = 0; i < bc->file_count; ++i) free(bc->files[i]);
+    free(bc->files);
     memset(bc, 0, sizeof(*bc));
 }
 

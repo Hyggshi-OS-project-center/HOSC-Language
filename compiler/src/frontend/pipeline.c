@@ -30,6 +30,8 @@ typedef struct HbcEmitter {
     ASTNode** functions;
     size_t function_count;
     size_t function_start;
+    uint32_t* lines;  /* source line of each code byte */
+    uint32_t line;    /* line of the statement being compiled */
 } HbcEmitter;
 
 typedef struct LoopContext LoopContext;
@@ -40,11 +42,13 @@ typedef struct FunctionContext {
     uint16_t count;      /* names currently visible */
     uint16_t max_count;  /* slots the frame must reserve */
     LoopContext* loop; /* innermost loop or switch */
+    int try_depth;
 } FunctionContext;
 
 struct LoopContext {
     LoopContext* parent;
     int is_switch;
+    int try_depth;     /* try blocks open around the loop */
     size_t breaks[256];
     size_t break_count;
     size_t continues[256];
@@ -285,6 +289,75 @@ static char g_last_resolution_error[512];
 static char g_last_resolution_file[512];
 static int g_last_resolution_line = 1;
 
+/* One entry per line of the merged source: which file and line it came from. */
+typedef struct { uint16_t file; uint32_t line; } LineOrigin;
+static LineOrigin* g_origins;
+static size_t g_origin_count, g_origin_cap;
+static char** g_origin_files;
+static size_t g_origin_file_count;
+
+static void origins_reset(void) {
+    size_t i;
+    for (i = 0; i < g_origin_file_count; ++i) free(g_origin_files[i]);
+    free(g_origin_files);
+    free(g_origins);
+    g_origin_files = NULL;
+    g_origins = NULL;
+    g_origin_count = g_origin_cap = g_origin_file_count = 0;
+}
+
+static int origin_file(const char* path) {
+    char** next;
+    if (g_origin_file_count >= 0xffff) return 0;
+    next = (char**)realloc(g_origin_files, (g_origin_file_count + 1) * sizeof(char*));
+    if (!next) return 0;
+    g_origin_files = next;
+    g_origin_files[g_origin_file_count] = hosc_dup_cstr(path);
+    return (int)g_origin_file_count++;
+}
+
+static void origin_line(int file, int line) {
+    if (g_origin_count == g_origin_cap) {
+        size_t cap = g_origin_cap ? g_origin_cap * 2 : 256;
+        LineOrigin* next = (LineOrigin*)realloc(g_origins, cap * sizeof(LineOrigin));
+        if (!next) return;
+        g_origins = next;
+        g_origin_cap = cap;
+    }
+    g_origins[g_origin_count].file = (uint16_t)file;
+    g_origins[g_origin_count++].line = (uint32_t)line;
+}
+
+static void origins_apply(HoscCompileResult* result) {
+    size_t i;
+    HBytecode* bc = result->bytecode;
+    for (i = 0; result->diagnostics && i < result->diagnostics->count; ++i) {
+        HoscDiagnostic* d = &result->diagnostics->items[i];
+        int line = d->span.line;
+        if (line < 1 || (size_t)line > g_origin_count) continue;
+        if (g_origins[line - 1].file != 0) {
+            free(d->file_path);
+            d->file_path = hosc_dup_cstr(g_origin_files[g_origins[line - 1].file]);
+        }
+        d->span.end_line += (int)g_origins[line - 1].line - line;
+        d->span.line = (int)g_origins[line - 1].line;
+    }
+    if (!bc || !bc->lines || !g_origin_file_count) return;
+    bc->line_files = (uint16_t*)calloc(bc->code_size ? bc->code_size : 1, sizeof(uint16_t));
+    if (!bc->line_files) return;
+    for (i = 0; i < bc->code_size; ++i) {
+        uint32_t line = bc->lines[i];
+        if (line >= 1 && line <= g_origin_count) {
+            bc->line_files[i] = g_origins[line - 1].file;
+            bc->lines[i] = g_origins[line - 1].line;
+        }
+    }
+    bc->files = g_origin_files; /* ownership moves to the bytecode */
+    bc->file_count = g_origin_file_count;
+    g_origin_files = NULL;
+    g_origin_file_count = 0;
+}
+
 static char* resolve_imports_recursive(const char* path, PathList* active, PathList* loaded, int is_entry) {
     size_t length = 0;
     char* source;
@@ -292,6 +365,7 @@ static char* resolve_imports_recursive(const char* path, PathList* active, PathL
     const char* cursor;
     StrBuf out = {0};
     int line_no = 1;
+    int origin;
 
     if (path_list_contains(loaded, path)) return hosc_dup_cstr("");
     if (path_list_contains(active, path)) return NULL;
@@ -317,6 +391,7 @@ static char* resolve_imports_recursive(const char* path, PathList* active, PathL
 
     cursor = source;
     if (strncmp(cursor, "\xEF\xBB\xBF", 3) == 0) cursor += 3; /* UTF-8 BOM */
+    origin = origin_file(path);
     while (*cursor) {
         const char* line_end = cursor;
         size_t line_len;
@@ -351,6 +426,8 @@ static char* resolve_imports_recursive(const char* path, PathList* active, PathL
             free(module_path);
             free(full_path);
             free(line);
+            /* The extra newline below is a line of its own if the module ended with one. */
+            if (!*imported || imported[strlen(imported) - 1] == '\n') origin_line(origin, line_no);
             /* A module without a trailing newline must not merge with what follows. */
             if (!sb_append(&out, imported) || !sb_append_n(&out, "\n", 1)) {
                 free(imported);
@@ -361,6 +438,7 @@ static char* resolve_imports_recursive(const char* path, PathList* active, PathL
  else {
             const char* trimmed = skip_spaces(line);
             if (is_entry || !starts_with_word(trimmed, "package")) {
+                if (has_nl || line_len) origin_line(origin, line_no);
                 if (!sb_append_n(&out, line, line_len)) {
                     free(line);
                     goto fail;
@@ -398,6 +476,7 @@ static char* resolve_imports_for_file(const char* path) {
     g_last_resolution_error[0] = '\0';
     g_last_resolution_file[0] = '\0';
     g_last_resolution_line = 1;
+    origins_reset();
 
     out = resolve_imports_recursive(path, &active, &loaded, 1);
     path_list_free(&active);
@@ -414,8 +493,14 @@ static int emit_u8(HbcEmitter* e, uint8_t value) {
         next = (uint8_t*)realloc(e->code, new_cap);
         if (!next) return 0;
         e->code = next;
+        {
+            uint32_t* lines = (uint32_t*)realloc(e->lines, new_cap * sizeof(uint32_t));
+            if (!lines) return 0;
+            e->lines = lines;
+        }
         e->code_cap = new_cap;
     }
+    e->lines[e->code_len] = e->line;
     e->code[e->code_len++] = value;
     return 1;
 }
@@ -544,6 +629,18 @@ static int compile_call(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr) {
     return emit_indexed(e, OP_CALL, argc);
 }
 
+static int compile_spawn(HbcEmitter* e, FunctionContext* ctx, ASTNode* call) {
+    ASTNodeList* arg;
+    int argc = 0;
+    int global_index = add_global(e->bc, call->data.call_expr.callee);
+    if (!emit_indexed(e, OP_GET_GLOBAL, global_index)) return 0;
+    for (arg = call->data.call_expr.arguments; arg; arg = arg->next) {
+        if (!compile_expression(e, ctx, arg->node)) return 0;
+        argc++;
+    }
+    return emit_indexed(e, OP_SPAWN, argc);
+}
+
 static int add_local(FunctionContext* ctx, const char* name) {
     if (ctx->count >= 256) return -1;
     ctx->names[ctx->count++] = name;
@@ -578,6 +675,8 @@ static int compile_expression(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr
         case AST_FLOAT:
             index = add_constant_float(e->bc, expr->data.fnumber.value);
             return emit_indexed(e, OP_CONSTANT, index);
+        case AST_NIL:
+            return emit_op(e, OP_NIL);
         case AST_BOOL:
             return emit_op(e, expr->data.boolean.value ? OP_TRUE : OP_FALSE);
         case AST_IDENTIFIER:
@@ -590,6 +689,15 @@ static int compile_expression(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr
             if (!emit_op(e, OP_ARRAY)) return 0;
             for (item = expr->data.array.elements; item; item = item->next) {
                 if (!compile_expression(e, ctx, item->node) || !emit_op(e, OP_APPEND)) return 0;
+            }
+            return 1;
+        }
+        case AST_MAP: {
+            ASTNodeList* item;
+            if (!emit_op(e, OP_MAP)) return 0;
+            for (item = expr->data.map.pairs; item && item->next; item = item->next->next) {
+                if (!compile_expression(e, ctx, item->node) || !compile_expression(e, ctx, item->next->node) ||
+                    !emit_op(e, OP_MAP_PUT)) return 0;
             }
             return 1;
         }
@@ -627,7 +735,16 @@ static int compile_expression(HbcEmitter* e, FunctionContext* ctx, ASTNode* expr
     }
 }
 
-static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt);
+static int compile_statement_body(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt);
+
+static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt) {
+    uint32_t outer = e->line;
+    int ok;
+    if (stmt && stmt->line > 0) e->line = (uint32_t)stmt->line;
+    ok = compile_statement_body(e, ctx, stmt);
+    e->line = outer;
+    return ok;
+}
 
 static int compile_block(HbcEmitter* e, FunctionContext* ctx, ASTNode* block) {
     ASTNodeList* cur;
@@ -641,7 +758,7 @@ static int compile_block(HbcEmitter* e, FunctionContext* ctx, ASTNode* block) {
     return 1;
 }
 
-static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt) {
+static int compile_statement_body(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt) {
     int print_index;
     if (!stmt) return 1;
     switch (stmt->type) {
@@ -660,6 +777,28 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
             if (slot < 0 || !compile_expression(e, ctx, stmt->data.assignment.value)) return 0;
             if (!emit_indexed(e, OP_SET_LOCAL, slot)) return 0;
             return emit_op(e, OP_POP);
+        }
+        case AST_SPAWN:
+            return compile_spawn(e, ctx, stmt->data.throw_stmt.value);
+        case AST_THROW:
+            return compile_expression(e, ctx, stmt->data.throw_stmt.value) && emit_op(e, OP_THROW);
+        case AST_TRY: {
+            /* OP_TRY registers the handler; a caught value arrives on the stack. */
+            size_t handler, end;
+            uint16_t visible;
+            int slot, ok;
+            if (!emit_jump(e, OP_TRY, &handler)) return 0;
+            ctx->try_depth++;
+            ok = compile_block(e, ctx, stmt->data.try_stmt.body);
+            ctx->try_depth--;
+            if (!ok || !emit_op(e, OP_END_TRY) || !emit_jump(e, OP_JUMP, &end) ||
+                !patch_jump(e, handler, e->code_len)) return 0;
+            visible = ctx->count;
+            slot = add_local(ctx, stmt->data.try_stmt.name);
+            if (slot < 0 || !emit_indexed(e, OP_SET_LOCAL, slot) || !emit_op(e, OP_POP) ||
+                !compile_block(e, ctx, stmt->data.try_stmt.handler)) return 0;
+            ctx->count = visible;
+            return patch_jump(e, end, e->code_len);
         }
         case AST_INDEX_ASSIGN:
             return compile_expression(e, ctx, stmt->data.index_assign.object) &&
@@ -702,6 +841,7 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
 
             memset(&loop, 0, sizeof(loop));
             loop.parent = ctx->loop;
+            loop.try_depth = ctx->try_depth;
             if (is_for && stmt->data.for_stmt.init && !compile_statement(e, ctx, stmt->data.for_stmt.init)) return 0;
             loop_start = e->code_len;
             if (cond && (!compile_expression(e, ctx, cond) || !emit_jump(e, OP_JUMP_IF_FALSE, &exit_jump))) return 0;
@@ -721,12 +861,14 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
         case AST_BREAK: {
             LoopContext* loop = ctx->loop;
             if (!loop || loop->break_count >= 256) return 0;
+            for (int t = ctx->try_depth; t > loop->try_depth; --t) if (!emit_op(e, OP_END_TRY)) return 0;
             return emit_jump(e, OP_JUMP, &loop->breaks[loop->break_count++]);
         }
         case AST_CONTINUE: {
             LoopContext* loop = ctx->loop;
             while (loop && loop->is_switch) loop = loop->parent;
             if (!loop || loop->continue_count >= 256) return 0;
+            for (int t = ctx->try_depth; t > loop->try_depth; --t) if (!emit_op(e, OP_END_TRY)) return 0;
             return emit_jump(e, OP_JUMP, &loop->continues[loop->continue_count++]);
         }
         case AST_RETURN:
@@ -748,6 +890,7 @@ static int compile_statement(HbcEmitter* e, FunctionContext* ctx, ASTNode* stmt)
             if (switch_slot < 0) return 0;
             memset(&loop, 0, sizeof(loop));
             loop.parent = ctx->loop;
+            loop.try_depth = ctx->try_depth;
             loop.is_switch = 1;
             if (!compile_expression(e, ctx, stmt->data.switch_stmt.expression) ||
                 !emit_indexed(e, OP_SET_LOCAL, switch_slot) || !emit_op(e, OP_POP)) return 0;
@@ -883,6 +1026,7 @@ static HBytecode* hosc_build_ast_bytecode(ASTNode* ast) {
     }
 
     bc->code = e.code;
+    bc->lines = e.lines;
     bc->code_size = e.code_len;
     free(functions);
     return bc;
@@ -890,6 +1034,7 @@ static HBytecode* hosc_build_ast_bytecode(ASTNode* ast) {
 fail:
     free(functions);
     free(e.code);
+    free(e.lines);
     hbytecode_free(bc);
     free(bc);
     return NULL;
@@ -909,7 +1054,13 @@ static int hosc_looks_like_framework_script(const char* source) {
     size_t i;
     if (!source) return 0;
     for (i = 0; i < sizeof(markers) / sizeof(markers[0]); ++i) {
-        if (strstr(source, markers[i]) != NULL) return 1;
+        const char* hit = source;
+        while ((hit = strstr(hit, markers[i])) != NULL) {
+            /* Ignore matches inside a longer name such as draw_text( or obj.loop( */
+            char before = hit == source ? ' ' : hit[-1];
+            if (!isalnum((unsigned char)before) && before != '_' && before != '.') return 1;
+            ++hit;
+        }
     }
     return 0;
 }
@@ -1112,6 +1263,7 @@ HoscCompileResult hosc_compile_file(const char* path, const HoscCompileOptions* 
 
     result = hosc_compile_memory(path, source, strlen(source), options);
     free(source);
+    origins_apply(&result);
     if (result.success) warn_dead_top_level(path, result.diagnostics);
     return result;
 }

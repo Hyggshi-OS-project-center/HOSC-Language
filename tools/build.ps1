@@ -33,7 +33,7 @@ if ($Configuration -eq 'Debug') {
     $commonCFlags += @('-O2')
 }
 
-$linkFlags = if ($isWindowsHost) { @('-lwinmm') } else { @() }
+$linkFlags = if ($isWindowsHost) { @('-lwinmm') } else { @('-lm') }
 $archiveFlags = @('rcs')
 
 $compilerSources = @(
@@ -65,7 +65,12 @@ $vmSources = @(
     'vm\src\core\call_frame.c',
     'vm\src\core\dispatch.c',
     'vm\src\core\interpreter_loop.c',
-    'vm\src\core\vm.c'
+    'vm\src\core\vm.c',
+    'vm\src\core\tasks.c',
+    'vm\src\native\stdlib.c',
+    'vm\src\native\json.c',
+    'vm\src\native\http.c',
+    'vm\src\native\tasks_natives.c'
 )
 
 $runtimeSources = @(
