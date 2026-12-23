@@ -34,10 +34,13 @@ add_test(
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_formatter.cmake
 )
 
-add_test(
-  NAME hosc_check_browser_script
-  COMMAND hosc check ${CMAKE_SOURCE_DIR}/browser/main.hosc
-)
+# The browser scripts are optional and not present in every checkout.
+if(EXISTS "${CMAKE_SOURCE_DIR}/browser/main.hosc")
+  add_test(
+    NAME hosc_check_browser_script
+    COMMAND hosc check ${CMAKE_SOURCE_DIR}/browser/main.hosc
+  )
+endif()
 
 add_test(
   NAME hosc_language_features

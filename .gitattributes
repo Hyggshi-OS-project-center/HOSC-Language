@@ -3,3 +3,7 @@
 
 *.hosc linguist-language=C
 *.hosc linguist-detectable=true
+
+# Test inputs keep LF on every platform.
+tests/*.hosc text eol=lf
+tests/*.expected text eol=lf

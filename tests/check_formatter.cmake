@@ -9,7 +9,7 @@ if(NOT format_result EQUAL 0)
 endif()
 
 execute_process(
-  COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUTPUT_FILE}" "${EXPECTED_FILE}"
+  COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol "${OUTPUT_FILE}" "${EXPECTED_FILE}"
   RESULT_VARIABLE compare_result
 )
 if(NOT compare_result EQUAL 0)
