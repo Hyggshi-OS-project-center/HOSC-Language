@@ -254,6 +254,28 @@ fail:
     return NULL;
 }
 
+static int readable_file(const char* path) {
+    FILE* file = path ? fopen(path, "rb") : NULL;
+    if (!file) return 0;
+    fclose(file);
+    return 1;
+}
+
+/* Dotted imports first resolve beside the source, then through the configured
+ * standard-library root. Quoted imports always remain source-relative. */
+static char* resolve_module_path(const char* dir, const char* module_path, int quoted) {
+    char* candidate = join_path(dir, module_path);
+    const char* root;
+    if (quoted || readable_file(candidate)) return candidate;
+    free(candidate);
+    root = getenv("HOSC_STDLIB_PATH");
+    if (!root || !*root) root = HOSC_DEFAULT_STDLIB_DIR;
+    candidate = join_path(root, module_path);
+    if (readable_file(candidate)) return candidate;
+    free(candidate);
+    return join_path(dir, module_path);
+}
+
 static const char* skip_spaces(const char* p) {
     while (*p && isspace((unsigned char)*p)) ++p;
     return p;
@@ -409,7 +431,7 @@ static char* resolve_imports_recursive(const char* path, PathList* active, PathL
         module = parse_import_line(line, &quoted);
         if (module) {
             char* module_path = module_to_path(module, quoted);
-            char* full_path = module_path ? join_path(dir, module_path) : NULL;
+            char* full_path = module_path ? resolve_module_path(dir, module_path, quoted) : NULL;
             char* imported = full_path ? resolve_imports_recursive(full_path, active, loaded, 0) : NULL;
             if (!imported) {
                 snprintf(g_last_resolution_file, sizeof(g_last_resolution_file), "%s", path);

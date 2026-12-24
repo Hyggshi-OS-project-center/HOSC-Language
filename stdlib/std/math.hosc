@@ -1,0 +1,24 @@
+// HOSC standard library: deterministic numeric helpers.
+func std_math_clamp(value, low, high) {
+    if low > high { throw "std_math_clamp: low exceeds high" }
+    if value < low { return low }
+    if value > high { return high }
+    return value
+}
+
+func std_math_gcd(a, b) {
+    a = abs(a)
+    b = abs(b)
+    while b != 0 {
+        let remainder = a % b
+        a = b
+        b = remainder
+    }
+    return a
+}
+
+func std_math_sum(items) {
+    var total = 0
+    for item in items { total += item }
+    return total
+}

@@ -1,0 +1,14 @@
+// HOSC standard library: small string helpers built on native string ops.
+func std_string_starts_with(value, prefix) {
+    if len(prefix) > len(value) { return false }
+    return substr(value, 0, len(prefix)) == prefix
+}
+
+func std_string_ends_with(value, suffix) {
+    if len(suffix) > len(value) { return false }
+    return substr(value, len(value) - len(suffix), len(suffix)) == suffix
+}
+
+func std_string_is_empty(value) {
+    return len(value) == 0
+}

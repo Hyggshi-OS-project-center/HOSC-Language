@@ -20,7 +20,8 @@ scripts, and checked-in examples.
 | Area | Current status |
 | --- | --- |
 | Compiler | Parses HOSC source through the C frontend and emits `.hbc` bytecode. |
-| Imports | Resolves quoted imports and dotted module imports relative to the source file. |
+| Imports | Resolves quoted imports relative to the source and dotted modules from the source directory or standard-library root. |
+| Standard library | Separate HOSC modules for array, string, and numeric helpers under `stdlib/std/`. |
 | HVM | Runs bytecode with call frames, stack values, constants, globals, native calls, mark-sweep GC, and configurable execution budgets. |
 | Runtime | Provides `hosc_runtime_run_file`, `hosc_runtime_run_bytecode`, and embedding helpers. |
 | CLI | Supports `run`, `build`, `check`, `fmt`, `test`, and `version` commands. |
@@ -36,8 +37,8 @@ Known limits:
 - `hosc test` currently delegates users to CTest.
 - Filesystem and HTTP natives are disabled by default. CLI users can grant
   access with `hosc run ... --allow-files --allow-network` as needed.
-- Imports are resolved relative to the importing file and flattened into one
-  compilation unit; module visibility and package isolation are not implemented.
+- Imports are flattened into one compilation unit; module visibility and package
+  isolation are not implemented. The standard library API uses `std_` prefixes.
 - The framework runtime still has a separate script parser and execution path;
   its GUI examples are not yet compiled by the main compiler.
 - Older language reference files under `docs/` may describe features that are
@@ -104,6 +105,11 @@ func main() {
     print("Hello World!")
 }
 ```
+
+The HOSC standard library is separate from the native runtime and is written in
+HOSC. Import modules with names such as `std.array`, `std.string`, and
+`std.math`; see [`stdlib/README.md`](stdlib/README.md) for available functions
+and `HOSC_STDLIB_PATH` configuration.
 
 Run a framework GUI example:
 

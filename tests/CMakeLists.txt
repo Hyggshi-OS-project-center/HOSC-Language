@@ -55,3 +55,12 @@ add_test(
     -DEXPECTED_FILE=${CMAKE_CURRENT_SOURCE_DIR}/language_features.expected
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_output.cmake
 )
+
+add_test(
+  NAME hosc_standard_library
+  COMMAND ${CMAKE_COMMAND}
+    -DHOSC_EXECUTABLE=$<TARGET_FILE:hosc>
+    -DSOURCE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/stdlib.hosc
+    -DEXPECTED_FILE=${CMAKE_CURRENT_SOURCE_DIR}/stdlib.expected
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_output.cmake
+)

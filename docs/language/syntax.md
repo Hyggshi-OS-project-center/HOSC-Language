@@ -9,6 +9,7 @@ future language versions. The parser is `compiler/src/parser.c`.
 ```hosc
 package main
 import "relative/module.hosc"
+import std.array
 
 func main() {
     print("Hello, HOSC")
@@ -17,7 +18,12 @@ func main() {
 
 `package` and `import` declarations are optional to the parser. Compiled
 programs require a zero-argument `func main()` entry point. Imports are
-expanded before parsing and compiled into one unit.
+expanded before parsing and compiled into one unit. Quoted imports resolve
+relative to the file containing the import. Dotted imports such as `std.array`
+resolve beside that file first, then under `HOSC_STDLIB_PATH`, then under the
+standard-library directory selected at CMake configure time. The current
+standard library is written in HOSC under `stdlib/std/`; see
+[`../../stdlib/README.md`](../../stdlib/README.md).
 
 ## Declarations and statements
 

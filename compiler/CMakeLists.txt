@@ -17,3 +17,7 @@ target_include_directories(hosc_compiler
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/vm/include
 )
+
+target_compile_definitions(hosc_compiler PRIVATE
+  HOSC_DEFAULT_STDLIB_DIR="${CMAKE_SOURCE_DIR}/stdlib"
+)

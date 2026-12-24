@@ -1,0 +1,16 @@
+import std.array
+import std.string
+import std.math
+
+func main() {
+    print(std_array_contains([2, 4, 6], 4))
+    print(std_array_index_of([2, 4, 6], 6))
+    print(std_array_reversed([1, 2, 3]))
+    print(std_array_unique([3, 1, 3, 2, 1]))
+    print(std_string_starts_with("hosc.hosc", "hosc"))
+    print(std_string_ends_with("hosc.hosc", ".hosc"))
+    print(std_string_is_empty(""))
+    print(std_math_clamp(12, 0, 10))
+    print(std_math_gcd(24, 18))
+    print(std_math_sum([1, 2, 3, 4]))
+}
