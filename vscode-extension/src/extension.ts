@@ -17,7 +17,8 @@ export function activate(context: vscode.ExtensionContext) {
                     request: 'launch',
                     name: 'Debug HOSC Program',
                     program: '${workspaceFolder}/${fileBasenameNoExtension}.hosc',
-                    stopOnEntry: false
+                    stopOnEntry: false,
+                    allowFiles: false
                 }
             ];
         },
@@ -31,7 +32,8 @@ export function activate(context: vscode.ExtensionContext) {
                         request: 'launch',
                         name: 'Debug HOSC Program',
                         program: '${file}',
-                        stopOnEntry: false
+                        stopOnEntry: false,
+                        allowFiles: false
                     };
                 }
             }

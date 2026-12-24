@@ -107,6 +107,11 @@
                 "description": "Automatically stop after launch.",
                 "default": false
               },
+              "allowFiles": {
+                "type": "boolean",
+                "description": "Allow file system natives when running this program (default: false).",
+                "default": false
+              },
               "trace": {
                 "type": "boolean",
                 "description": "Enable logging of the debug adapter protocol.",

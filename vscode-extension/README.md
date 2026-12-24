@@ -70,7 +70,8 @@ npm run compile
       "request": "launch",
       "name": "Debug HOSC Program",
       "program": "${workspaceFolder}/hello.hosc",
-      "stopOnEntry": false
+      "stopOnEntry": false,
+      "allowFiles": true
     }
   ]
 }
@@ -84,6 +85,7 @@ The extension supports the following debug configuration options:
 
 - `program` (required): Path to the HOSC program to debug
 - `stopOnEntry` (optional): Automatically stop after launch (default: false)
+- `allowFiles` (optional): Pass `--allow-files` to the HOSC runner for programs using file natives (default: false)
 - `trace` (optional): Enable logging of the debug adapter protocol (default: false)
 
 ## Extension Structure

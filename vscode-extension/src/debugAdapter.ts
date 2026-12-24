@@ -19,6 +19,7 @@ import { execFile, spawn, ChildProcessWithoutNullStreams } from 'child_process';
 interface LaunchRequestArguments extends DebugProtocol.LaunchRequestArguments {
     program: string;
     stopOnEntry?: boolean;
+    allowFiles?: boolean;
     /** Path to the `hosc` CLI executable. Defaults to build/cmake/bin/hosc[.exe] under the workspace. */
     hoscExecutable?: string;
     frameworkExecutable?: string;
@@ -52,6 +53,7 @@ export class HOSCDebugSession extends LoggingDebugSession {
     private hoscExecutable: string = '';
     private frameworkExecutable: string = '';
     private workingDir: string = '';
+    private allowFiles = false;
     private childProcess?: ChildProcessWithoutNullStreams;
 
     public constructor() {
@@ -84,6 +86,7 @@ export class HOSCDebugSession extends LoggingDebugSession {
     ): void {
         this.programPath = args.program;
         this.workingDir = args.cwd || path.dirname(this.programPath);
+        this.allowFiles = args.allowFiles === true;
 
         const root = args.workspaceRoot || this.workingDir;
         this.hoscExecutable = findTool('hosc', root, args.hoscExecutable);
@@ -256,8 +259,10 @@ export class HOSCDebugSession extends LoggingDebugSession {
     }
 
     private spawnRunner(runner: string): void {
-        this.sendEvent(new OutputEvent(colorize(`▶ ${runner} run ${this.programPath}\n`, Color.cyan), 'console'));
-        this.childProcess = spawn(runner, ['run', this.programPath], {
+        const runnerArgs = ['run', this.programPath];
+        if (this.allowFiles && runner === this.hoscExecutable) runnerArgs.push('--allow-files');
+        this.sendEvent(new OutputEvent(colorize(`▶ ${runner} ${runnerArgs.join(' ')}\n`, Color.cyan), 'console'));
+        this.childProcess = spawn(runner, runnerArgs, {
             cwd: this.workingDir
         });
 
