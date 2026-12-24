@@ -5,9 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define HBC_MAGIC "HBC0"
-#define HBC_VERSION_MAJOR 0
-#define HBC_VERSION_MINOR 1
+#define HBC_MAGIC "HBC1"
+#define HBC_VERSION_MAJOR 1
+#define HBC_VERSION_MINOR 0
+#define HBC_LEGACY_MAGIC "HBC0"
 
 typedef enum HOpcode {
     OP_NOP = 0,

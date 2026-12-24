@@ -1290,68 +1290,76 @@ HoscCompileResult hosc_compile_file(const char* path, const HoscCompileOptions* 
     return result;
 }
 
+static int write_u8(FILE* file, uint8_t value) {
+    return fwrite(&value, 1, 1, file) == 1;
+}
+
+static int write_u16_le(FILE* file, uint16_t value) {
+    unsigned char b[2] = {(unsigned char)value, (unsigned char)(value >> 8)};
+    return fwrite(b, 1, sizeof(b), file) == sizeof(b);
+}
+
+static int write_u32_le(FILE* file, uint32_t value) {
+    unsigned char b[4] = {(unsigned char)value, (unsigned char)(value >> 8),
+        (unsigned char)(value >> 16), (unsigned char)(value >> 24)};
+    return fwrite(b, 1, sizeof(b), file) == sizeof(b);
+}
+
+static int write_u64_le(FILE* file, uint64_t value) {
+    unsigned char b[8];
+    size_t i;
+    for (i = 0; i < sizeof(b); ++i) b[i] = (unsigned char)(value >> (i * 8));
+    return fwrite(b, 1, sizeof(b), file) == sizeof(b);
+}
+
 bool hosc_write_bytecode_file(const char* path, const HBytecode* bytecode) {
     FILE* file;
-    HBCFileHeader header;
     size_t i;
-    uint32_t count32;
+    int ok = 1;
 
     if (!path || !bytecode) return false;
 
     file = fopen(path, "wb");
     if (!file) return false;
 
-    memcpy(header.magic, HBC_MAGIC, 4);
-    header.version_major = bytecode->version_major;
-    header.version_minor = bytecode->version_minor;
-    header.flags = 0;
-    header.string_count = (uint32_t)bytecode->string_count;
-    header.constant_count = (uint32_t)bytecode->constant_count;
-    header.global_count = (uint32_t)bytecode->global_count;
-    header.function_count = (uint32_t)bytecode->function_count;
-    header.code_size = (uint32_t)bytecode->code_size;
-    header.entry_function_index = bytecode->entry_function_index;
-
-    if (fwrite(&header, sizeof(header), 1, file) != 1) {
-        fclose(file);
-        return false;
-    }
-
+    ok = fwrite(HBC_MAGIC, 1, 4, file) == 4 &&
+        write_u16_le(file, bytecode->version_major) && write_u16_le(file, bytecode->version_minor) &&
+        write_u32_le(file, 0) && write_u32_le(file, (uint32_t)bytecode->string_count) &&
+        write_u32_le(file, (uint32_t)bytecode->constant_count) && write_u32_le(file, (uint32_t)bytecode->global_count) &&
+        write_u32_le(file, (uint32_t)bytecode->function_count) && write_u32_le(file, (uint32_t)bytecode->code_size) &&
+        write_u32_le(file, bytecode->entry_function_index);
     for (i = 0; i < bytecode->string_count; ++i) {
-        count32 = bytecode->strings[i].length;
-        if (fwrite(&count32, sizeof(count32), 1, file) != 1) {
-            fclose(file);
-            return false;
-        }
-        if (count32 > 0 && fwrite(bytecode->strings[i].bytes, 1, count32, file) != count32) {
-            fclose(file);
-            return false;
-        }
+        uint32_t count32 = bytecode->strings[i].length;
+        ok = ok && write_u32_le(file, count32) &&
+            (!count32 || fwrite(bytecode->strings[i].bytes, 1, count32, file) == count32);
     }
-
-    if (bytecode->constant_count > 0 &&
-        fwrite(bytecode->constants, sizeof(HBCConstant), bytecode->constant_count, file) != bytecode->constant_count) {
-        fclose(file);
-        return false;
+    for (i = 0; i < bytecode->constant_count; ++i) {
+        const HBCConstant* c = &bytecode->constants[i];
+        uint64_t bits;
+        ok = ok && write_u8(file, c->tag);
+        if (c->tag == HBC_CONST_INT) {
+            memcpy(&bits, &c->as.int_value, sizeof(bits));
+            ok = ok && write_u64_le(file, bits);
+        } else if (c->tag == HBC_CONST_FLOAT) {
+            memcpy(&bits, &c->as.float_value, sizeof(bits));
+            ok = ok && write_u64_le(file, bits);
+        } else if (c->tag == HBC_CONST_STRING) {
+            ok = ok && write_u32_le(file, c->as.string_index);
+        } else ok = 0;
     }
-    if (bytecode->global_count > 0 &&
-        fwrite(bytecode->globals, sizeof(HBCGlobalSymbol), bytecode->global_count, file) != bytecode->global_count) {
-        fclose(file);
-        return false;
+    for (i = 0; i < bytecode->global_count; ++i) {
+        const HBCGlobalSymbol* g = &bytecode->globals[i];
+        ok = ok && write_u32_le(file, g->name_string_index) && write_u8(file, g->is_mutable);
     }
-    if (bytecode->function_count > 0 &&
-        fwrite(bytecode->functions, sizeof(HBCFunction), bytecode->function_count, file) != bytecode->function_count) {
-        fclose(file);
-        return false;
+    for (i = 0; i < bytecode->function_count; ++i) {
+        const HBCFunction* f = &bytecode->functions[i];
+        ok = ok && write_u32_le(file, f->name_string_index) && write_u16_le(file, f->arity) &&
+            write_u16_le(file, f->local_count) && write_u16_le(file, f->max_stack) && write_u16_le(file, f->flags) &&
+            write_u32_le(file, f->code_offset) && write_u32_le(file, f->code_size);
     }
-    if (bytecode->code_size > 0 &&
-        fwrite(bytecode->code, 1, bytecode->code_size, file) != bytecode->code_size) {
-        fclose(file);
-        return false;
-    }
-
-    fclose(file);
-    return true;
+    ok = ok && (!bytecode->code_size || fwrite(bytecode->code, 1, bytecode->code_size, file) == bytecode->code_size);
+    if (fclose(file) != 0) ok = 0;
+    return ok != 0;
 }
 
 void hosc_compile_result_free(HoscCompileResult* result) {

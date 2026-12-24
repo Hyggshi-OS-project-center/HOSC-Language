@@ -1,0 +1,68 @@
+// Small collection helpers over HOSC's native arrays and maps.
+func std_map_get_or(map, key, fallback) {
+    if has(map, key) { return map[key] }
+    return fallback
+}
+
+func std_map_copy(map) {
+    var result = {}
+    for key in keys(map) { result[key] = map[key] }
+    return result
+}
+
+func std_array_map_values(map) {
+    var result = []
+    for key in keys(map) { push(result, map[key]) }
+    return result
+}
+
+func std_array_flatten_once(items) {
+    var result = []
+    for item in items {
+        if len(item) > 0 {
+            for value in item { push(result, value) }
+        }
+    }
+    return result
+}
+
+func std_stack_new() {
+    return []
+}
+
+func std_stack_push(stack, value) {
+    push(stack, value)
+    return len(stack)
+}
+
+func std_stack_pop(stack) {
+    return pop(stack)
+}
+
+func std_queue_new() {
+    return {"items": [], "head": 0}
+}
+
+func std_queue_push(queue, value) {
+    push(queue["items"], value)
+    return len(queue["items"]) - queue["head"]
+}
+
+func std_queue_pop(queue) {
+    if queue["head"] >= len(queue["items"]) { throw "std_queue_pop: empty queue" }
+    let value = queue["items"][queue["head"]]
+    queue["head"] += 1
+    if queue["head"] >= 32 && queue["head"] * 2 >= len(queue["items"]) {
+        var remaining = []
+        for (var i = queue["head"]; i < len(queue["items"]); i++) {
+            push(remaining, queue["items"][i])
+        }
+        queue["items"] = remaining
+        queue["head"] = 0
+    }
+    return value
+}
+
+func std_queue_len(queue) {
+    return len(queue["items"]) - queue["head"]
+}

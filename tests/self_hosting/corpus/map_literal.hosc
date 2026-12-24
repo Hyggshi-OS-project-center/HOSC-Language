@@ -1,0 +1,4 @@
+package main
+func main() {
+    print({"answer": 42, "year": 2026})
+}

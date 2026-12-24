@@ -140,8 +140,8 @@ Header: `compiler/include/hosc_bytecode.h`
 
 | Field | Current value |
 | --- | --- |
-| Magic | `HBC0` |
-| Version | `0.1` |
+| Magic | `HBC1` (writer); loader also accepts legacy `HBC0` |
+| Version | `1.0` (portable little-endian writer) |
 | Constants | int, float, string tags |
 | Symbols | global symbol table with mutability flag |
 | Functions | name index, arity, locals, max stack, code offset, code size |

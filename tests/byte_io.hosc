@@ -1,0 +1,8 @@
+import std.file
+
+func main() {
+    let path = "hosc_byte_io_fixture.bin"
+    std_file_write_bytes(path, [0, 1, 127, 255])
+    print(std_file_exists(path))
+    print(std_file_read_bytes(path))
+}

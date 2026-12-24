@@ -1,0 +1,468 @@
+import std.bytes
+import std.file
+
+func c1_fail(message, line, column) {
+    throw "Compiler1:" + line + ":" + column + ": " + message
+}
+
+func c1_is_space(ch) {
+    return ch == " " || ch == "\n" || ch == "\r" || ch == "\t"
+}
+
+func c1_is_alpha(ch) {
+    return find("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_", ch) >= 0
+}
+
+func c1_is_digit(ch) {
+    return find("0123456789", ch) >= 0
+}
+
+func c1_is_name_char(ch) {
+    return c1_is_alpha(ch) || c1_is_digit(ch)
+}
+
+func c1_advance(position, ch) {
+    if ch == "\n" {
+        position["line"] += 1
+        position["column"] = 1
+    } else {
+        position["column"] += 1
+    }
+}
+
+func c1_token(kind, value, line, column, offset) {
+    return {"kind": kind, "value": value, "line": line, "column": column, "offset": offset}
+}
+
+func c1_lex(source) {
+    var tokens = []
+    var position = {"line": 1, "column": 1}
+    var i = 0
+    while i < len(source) {
+        let ch = substr(source, i, 1)
+        if c1_is_space(ch) {
+            c1_advance(position, ch)
+            i++
+        } else if ch == "\"" {
+            let start = i + 1
+            let line = position["line"]
+            let column = position["column"]
+            i++
+            position["column"] += 1
+            while i < len(source) && substr(source, i, 1) != "\"" {
+                let inside = substr(source, i, 1)
+                if inside == "\\" { c1_fail("escaped strings are not supported", line, column) }
+                if inside == "\n" { c1_fail("newline in string literal", line, column) }
+                c1_advance(position, inside)
+                i++
+            }
+            if i >= len(source) { c1_fail("unterminated string literal", line, column) }
+            push(tokens, c1_token("string", substr(source, start, i - start), line, column, start - 1))
+            i++
+            position["column"] += 1
+        } else if c1_is_alpha(ch) {
+            let start = i
+            let line = position["line"]
+            let column = position["column"]
+            while i < len(source) && c1_is_name_char(substr(source, i, 1)) {
+                c1_advance(position, substr(source, i, 1))
+                i++
+            }
+            push(tokens, c1_token("name", substr(source, start, i - start), line, column, start))
+        } else if c1_is_digit(ch) {
+            let start = i
+            let line = position["line"]
+            let column = position["column"]
+            while i < len(source) && c1_is_digit(substr(source, i, 1)) {
+                c1_advance(position, substr(source, i, 1))
+                i++
+            }
+            push(tokens, c1_token("integer", substr(source, start, i - start), line, column, start))
+        } else if find("(){};[],:+", ch) >= 0 {
+            push(tokens, c1_token("punct", ch, position["line"], position["column"], i))
+            position["column"] += 1
+            i++
+        } else {
+            c1_fail("unsupported character at codepoint offset " + i, position["line"], position["column"])
+        }
+    }
+    return tokens
+}
+
+func c1_expect(tokens, position, kind, value) {
+    if position >= len(tokens) {
+        if len(tokens) > 0 {
+            let previous = tokens[len(tokens) - 1]
+            c1_fail("unexpected end of input; expected '" + value + "'", previous["line"], previous["column"] + 1)
+        }
+        c1_fail("unexpected end of input; expected '" + value + "'", 1, 1)
+    }
+    let token = tokens[position]
+    if token["kind"] != kind || token["value"] != value {
+        c1_fail("expected '" + value + "'", token["line"], token["column"])
+    }
+    return position + 1
+}
+
+func c1_parse(tokens) {
+    var p = 0
+    var statements = []
+    if len(tokens) >= 2 && tokens[0]["value"] == "package" {
+        p = c1_expect(tokens, p, "name", "package")
+        p = c1_expect(tokens, p, "name", "main")
+    }
+    p = c1_expect(tokens, p, "name", "func")
+    p = c1_expect(tokens, p, "name", "main")
+    p = c1_expect(tokens, p, "punct", "(")
+    p = c1_expect(tokens, p, "punct", ")")
+    p = c1_expect(tokens, p, "punct", "{")
+    while p < len(tokens) && tokens[p]["value"] != "}" {
+        let start = tokens[p]
+        if start["value"] == "while" {
+            p = c1_expect(tokens, p, "name", "while")
+            if p >= len(tokens) || (tokens[p]["value"] != "true" && tokens[p]["value"] != "false") {
+                c1_fail("while condition must be true or false", start["line"], start["column"])
+            }
+            let condition = tokens[p]["value"] == "true"
+            p++
+            p = c1_expect(tokens, p, "punct", "{")
+            p = c1_expect(tokens, p, "name", "print")
+            p = c1_expect(tokens, p, "punct", "(")
+            if p >= len(tokens) || tokens[p]["kind"] != "string" { c1_fail("while body must print a string", start["line"], start["column"]) }
+            let body_value = tokens[p]["value"]
+            p = c1_expect(tokens, p + 1, "punct", ")")
+            p = c1_expect(tokens, p, "punct", "}")
+            push(statements, {"kind": "while", "condition": condition, "body": body_value, "line": start["line"], "column": start["column"]})
+            continue
+        }
+        if start["value"] == "if" {
+            p = c1_expect(tokens, p, "name", "if")
+            if p >= len(tokens) || (tokens[p]["value"] != "true" && tokens[p]["value"] != "false") {
+                c1_fail("if condition must be true or false", start["line"], start["column"])
+            }
+            let condition = tokens[p]["value"] == "true"
+            p++
+            p = c1_expect(tokens, p, "punct", "{")
+            p = c1_expect(tokens, p, "name", "print")
+            p = c1_expect(tokens, p, "punct", "(")
+            if p >= len(tokens) || tokens[p]["kind"] != "string" { c1_fail("if branch must print a string", start["line"], start["column"]) }
+            let yes_value = tokens[p]["value"]
+            p = c1_expect(tokens, p + 1, "punct", ")")
+            p = c1_expect(tokens, p, "punct", "}")
+            var has_else = false
+            var no_value = ""
+            if p < len(tokens) && tokens[p]["value"] == "else" {
+                has_else = true
+                p = c1_expect(tokens, p, "name", "else")
+                p = c1_expect(tokens, p, "punct", "{")
+                p = c1_expect(tokens, p, "name", "print")
+                p = c1_expect(tokens, p, "punct", "(")
+                if p >= len(tokens) || tokens[p]["kind"] != "string" { c1_fail("else branch must print a string", start["line"], start["column"]) }
+                no_value = tokens[p]["value"]
+                p = c1_expect(tokens, p + 1, "punct", ")")
+                p = c1_expect(tokens, p, "punct", "}")
+            }
+            push(statements, {"kind": "if", "condition": condition, "yes": yes_value, "has_else": has_else, "no": no_value, "line": start["line"], "column": start["column"]})
+            continue
+        }
+        p = c1_expect(tokens, p, "name", "print")
+        p = c1_expect(tokens, p, "punct", "(")
+        if p >= len(tokens) { c1_fail("print expects a literal", start["line"], start["column"]) }
+        let literal = tokens[p]
+        if literal["kind"] == "string" {
+            push(statements, {"kind": "print", "type": "string", "value": literal["value"], "line": literal["line"], "column": literal["column"]})
+        } else if literal["kind"] == "integer" {
+            let left = int(literal["value"])
+            p++
+            if p < len(tokens) && tokens[p]["value"] == "+" {
+                let operator_token = tokens[p]
+                p++
+                if p >= len(tokens) || tokens[p]["kind"] != "integer" {
+                    c1_fail("addition expects an integer on the right", operator_token["line"], operator_token["column"])
+                }
+                push(statements, {"kind": "print", "type": "add", "left": left, "right": int(tokens[p]["value"]), "line": operator_token["line"], "column": operator_token["column"]})
+                p++
+            } else {
+                push(statements, {"kind": "print", "type": "integer", "value": left, "line": literal["line"], "column": literal["column"]})
+            }
+        } else if literal["kind"] == "punct" && literal["value"] == "[" {
+            var values = []
+            p++
+            while p < len(tokens) && tokens[p]["value"] != "]" {
+                if tokens[p]["kind"] != "integer" {
+                    c1_fail("array literals currently contain only integers", tokens[p]["line"], tokens[p]["column"])
+                }
+                push(values, int(tokens[p]["value"]))
+                p++
+                if p < len(tokens) && tokens[p]["value"] == "," { p++ }
+                else if p < len(tokens) && tokens[p]["value"] != "]" {
+                    c1_fail("expected ',' or ']' in array literal", tokens[p]["line"], tokens[p]["column"])
+                }
+            }
+            p = c1_expect(tokens, p, "punct", "]")
+            push(statements, {"kind": "print", "type": "array", "values": values, "line": literal["line"], "column": literal["column"]})
+            p = c1_expect(tokens, p, "punct", ")")
+            if p < len(tokens) && tokens[p]["value"] == ";" { p++ }
+            continue
+        } else if literal["kind"] == "punct" && literal["value"] == "{" {
+            var pairs = []
+            p++
+            while p < len(tokens) && tokens[p]["value"] != "}" {
+                if tokens[p]["kind"] != "string" {
+                    c1_fail("map keys must be string literals", tokens[p]["line"], tokens[p]["column"])
+                }
+                let key = tokens[p]["value"]
+                p = c1_expect(tokens, p + 1, "punct", ":")
+                if p >= len(tokens) || tokens[p]["kind"] != "integer" {
+                    c1_fail("map values must be integer literals", tokens[p - 1]["line"], tokens[p - 1]["column"])
+                }
+                push(pairs, [key, int(tokens[p]["value"])])
+                p++
+                if p < len(tokens) && tokens[p]["value"] == "," { p++ }
+                else if p < len(tokens) && tokens[p]["value"] != "}" {
+                    c1_fail("expected ',' or '}' in map literal", tokens[p]["line"], tokens[p]["column"])
+                }
+            }
+            p = c1_expect(tokens, p, "punct", "}")
+            push(statements, {"kind": "print", "type": "map", "pairs": pairs, "line": literal["line"], "column": literal["column"]})
+            p = c1_expect(tokens, p, "punct", ")")
+            if p < len(tokens) && tokens[p]["value"] == ";" { p++ }
+            continue
+        } else if literal["kind"] == "name" && (literal["value"] == "true" || literal["value"] == "false") {
+            push(statements, {"kind": "print", "type": "boolean", "value": literal["value"] == "true", "line": literal["line"], "column": literal["column"]})
+        } else {
+            c1_fail("print supports string and integer literals", literal["line"], literal["column"])
+        }
+        if literal["kind"] != "integer" { p++ }
+        p = c1_expect(tokens, p, "punct", ")")
+        if p < len(tokens) && tokens[p]["value"] == ";" { p++ }
+    }
+    p = c1_expect(tokens, p, "punct", "}")
+    if p != len(tokens) {
+        let token = tokens[p]
+        c1_fail("unexpected token after main function", token["line"], token["column"])
+    }
+    return {"statements": statements}
+}
+
+func c1_check(program) {
+    let statements = program["statements"]
+    if len(statements) > 65535 { throw "Compiler1: function has too many statements" }
+    for statement in statements {
+        if statement["kind"] == "if" || statement["kind"] == "while" { continue }
+        if statement["kind"] != "print" { throw "Compiler1: unsupported statement" }
+        if statement["type"] != "string" && statement["type"] != "integer" && statement["type"] != "add" && statement["type"] != "array" && statement["type"] != "map" {
+            c1_fail("unsupported literal type", statement["line"], statement["column"])
+        }
+        if statement["type"] == "integer" && statement["value"] < 0 {
+            c1_fail("negative integers are not supported yet", statement["line"], statement["column"])
+        }
+        if statement["type"] == "add" && (statement["left"] < 0 || statement["right"] < 0) {
+            c1_fail("addition operands must be nonnegative", statement["line"], statement["column"])
+        }
+        if statement["type"] == "array" && len(statement["values"]) > 65535 {
+            c1_fail("array literal has too many elements", statement["line"], statement["column"])
+        }
+        if statement["type"] == "map" && len(statement["pairs"]) > 32767 {
+            c1_fail("map literal has too many entries", statement["line"], statement["column"])
+        }
+    }
+    return program
+}
+
+func c1_emit(program) {
+    let statements = program["statements"]
+    var string_count = 2
+    var constant_count = 0
+    var code_size = 2
+    for statement in statements {
+        if statement["kind"] == "if" {
+            string_count++
+            constant_count++
+            code_size += 14
+            if statement["has_else"] { string_count++; constant_count++; code_size += 13 }
+        } else if statement["kind"] == "while" {
+            string_count++
+            constant_count++
+            code_size += 17
+        }
+        else if statement["type"] == "string" { string_count++; constant_count++; code_size += 10 }
+        else if statement["type"] == "add" { constant_count += 2; code_size += 14 }
+        else if statement["type"] == "array" { constant_count += len(statement["values"]); code_size += 8 + len(statement["values"]) * 4 }
+        else if statement["type"] == "map" { string_count += len(statement["pairs"]); constant_count += len(statement["pairs"]) * 2; code_size += 8 + len(statement["pairs"]) * 7 }
+        else { constant_count++; code_size += 10 }
+    }
+    var output = []
+    std_bytes_append_all(output, bytes_of_string("HBC1"))
+    std_bytes_append_u16_le(output, 1)
+    std_bytes_append_u16_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, string_count)
+    std_bytes_append_u32_from_int_le(output, constant_count)
+    std_bytes_append_u32_from_int_le(output, 1)
+    std_bytes_append_u32_from_int_le(output, 1)
+    std_bytes_append_u32_from_int_le(output, code_size)
+    std_bytes_append_u32_from_int_le(output, 0)
+
+    std_bytes_append_string(output, "main")
+    std_bytes_append_string(output, "print")
+    for statement in statements {
+        if statement["kind"] == "if" {
+            std_bytes_append_string(output, statement["yes"])
+            if statement["has_else"] { std_bytes_append_string(output, statement["no"]) }
+        } else if statement["kind"] == "while" {
+            std_bytes_append_string(output, statement["body"])
+        }
+        else if statement["type"] == "string" { std_bytes_append_string(output, statement["value"]) }
+        else if statement["type"] == "map" {
+            for pair in statement["pairs"] { std_bytes_append_string(output, pair[0]) }
+        }
+    }
+
+    var string_index = 2
+    for statement in statements {
+        if statement["kind"] == "if" {
+            std_bytes_append_u8(output, 3)
+            std_bytes_append_u32_from_int_le(output, string_index)
+            string_index++
+            if statement["has_else"] {
+                std_bytes_append_u8(output, 3)
+                std_bytes_append_u32_from_int_le(output, string_index)
+                string_index++
+            }
+        } else if statement["kind"] == "while" {
+            std_bytes_append_u8(output, 3)
+            std_bytes_append_u32_from_int_le(output, string_index)
+            string_index++
+        } else if statement["type"] == "string" {
+            std_bytes_append_u8(output, 3)
+            std_bytes_append_u32_from_int_le(output, string_index)
+            string_index++
+        } else if statement["type"] == "add" {
+            std_bytes_append_u8(output, 1)
+            std_bytes_append_i64_nonnegative_le(output, statement["left"])
+            std_bytes_append_u8(output, 1)
+            std_bytes_append_i64_nonnegative_le(output, statement["right"])
+        } else if statement["type"] == "array" {
+            for value in statement["values"] {
+                std_bytes_append_u8(output, 1)
+                std_bytes_append_i64_nonnegative_le(output, value)
+            }
+        } else if statement["type"] == "map" {
+            for pair in statement["pairs"] {
+                std_bytes_append_u8(output, 3)
+                std_bytes_append_u32_from_int_le(output, string_index)
+                string_index++
+                std_bytes_append_u8(output, 1)
+                std_bytes_append_i64_nonnegative_le(output, pair[1])
+            }
+        } else {
+            std_bytes_append_u8(output, 1)
+            std_bytes_append_i64_nonnegative_le(output, statement["value"])
+        }
+    }
+    std_bytes_append_u32_from_int_le(output, 1)
+    std_bytes_append_u8(output, 0)
+    std_bytes_append_u32_from_int_le(output, 0)
+    std_bytes_append_u16_le(output, 0)
+    std_bytes_append_u16_le(output, 1)
+    std_bytes_append_u16_le(output, 64)
+    std_bytes_append_u16_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, code_size)
+
+    var constant_index = 0
+    let code_start = len(output)
+    for statement in statements {
+        if statement["kind"] == "while" {
+            let loop_start = len(output) - code_start
+            if statement["condition"] { std_bytes_append_u8(output, 3) }
+            else { std_bytes_append_u8(output, 4) }
+            std_bytes_append_u8(output, 25)
+            let exit_operand = len(output)
+            std_bytes_append_u16_le(output, 0)
+            std_bytes_append_all(output, [9, 0, 0, 1])
+            std_bytes_append_u16_le(output, constant_index)
+            constant_index++
+            std_bytes_append_all(output, [27, 1, 0, 5, 24])
+            std_bytes_append_u16_le(output, loop_start)
+            let exit_target = len(output) - code_start
+            output[exit_operand] = exit_target % 256
+            output[exit_operand + 1] = exit_target / 256
+            continue
+        }
+        if statement["kind"] == "if" {
+            if statement["condition"] { std_bytes_append_u8(output, 3) }
+            else { std_bytes_append_u8(output, 4) }
+            std_bytes_append_u8(output, 25)
+            let false_operand = len(output)
+            std_bytes_append_u16_le(output, 0)
+            std_bytes_append_all(output, [9, 0, 0, 1])
+            std_bytes_append_u16_le(output, constant_index)
+            constant_index++
+            std_bytes_append_all(output, [27, 1, 0, 5])
+            if statement["has_else"] {
+                std_bytes_append_u8(output, 24)
+                let end_operand = len(output)
+                std_bytes_append_u16_le(output, 0)
+                let else_start = len(output) - code_start
+                output[false_operand] = else_start % 256
+                output[false_operand + 1] = else_start / 256
+                std_bytes_append_all(output, [9, 0, 0, 1])
+                std_bytes_append_u16_le(output, constant_index)
+                constant_index++
+                std_bytes_append_all(output, [27, 1, 0, 5])
+                let end_code = len(output) - code_start
+                output[end_operand] = end_code % 256
+                output[end_operand + 1] = end_code / 256
+            } else {
+                let end_code = len(output) - code_start
+                output[false_operand] = end_code % 256
+                output[false_operand + 1] = end_code / 256
+            }
+            continue
+        }
+        std_bytes_append_all(output, [9, 0, 0])
+        if statement["type"] == "array" {
+            std_bytes_append_u8(output, 31)
+            for value in statement["values"] {
+                std_bytes_append_u8(output, 1)
+                std_bytes_append_u16_le(output, constant_index)
+                constant_index++
+                std_bytes_append_u8(output, 32)
+            }
+        } else if statement["type"] == "map" {
+            std_bytes_append_u8(output, 38)
+            for pair in statement["pairs"] {
+                std_bytes_append_u8(output, 1)
+                std_bytes_append_u16_le(output, constant_index)
+                constant_index++
+                std_bytes_append_u8(output, 1)
+                std_bytes_append_u16_le(output, constant_index)
+                constant_index++
+                std_bytes_append_u8(output, 39)
+            }
+        } else {
+            std_bytes_append_u8(output, 1)
+            std_bytes_append_u16_le(output, constant_index)
+            constant_index++
+        }
+        if statement["type"] == "add" {
+            std_bytes_append_all(output, [1])
+            std_bytes_append_u16_le(output, constant_index)
+            constant_index++
+            std_bytes_append_u8(output, 12)
+        }
+        std_bytes_append_all(output, [27, 1, 0, 5])
+    }
+    std_bytes_append_all(output, [2, 28])
+    return output
+}
+
+func main() {
+    let source = std_file_read_text("compiler1-input.hosc")
+    let tokens = c1_lex(source)
+    let parsed = c1_parse(tokens)
+    let checked = c1_check(parsed)
+    std_file_write_bytes("compiler1-output.hbc", c1_emit(checked))
+}

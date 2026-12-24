@@ -474,6 +474,102 @@ NATIVE(lib_file_exists) {
     return true;
 }
 
+NATIVE(lib_bytes_of_string) {
+    const HStringObject* string = text(argv[0]);
+    HArrayObject* array;
+    HValue root;
+    HValue* root_slot;
+    size_t i;
+    (void)argc;
+    if (!string) return fail(vm, "bytes_of_string: expected a string");
+    if (vm->stack_top >= vm->stack + HVM_STACK_MAX) return fail(vm, "bytes_of_string: VM stack is full");
+    array = hvm_array_new(vm);
+    if (!array) return fail(vm, "bytes_of_string: out of memory");
+    root = hvm_value_object((HObject*)array);
+    root_slot = vm->stack_top;
+    *root_slot = root;
+    vm->stack_top++;
+    for (i = 0; i < string->length; ++i) {
+        HValue byte = hvm_value_int((unsigned char)string->chars[i]);
+        if (!hvm_array_push(vm, array, &byte)) {
+            vm->stack_top = root_slot;
+            return fail(vm, "bytes_of_string: out of memory");
+        }
+    }
+    vm->stack_top = root_slot;
+    *out = root;
+    return true;
+}
+
+/* Binary file helpers use arrays of integer bytes and are filesystem opt-in.
+ * The cap prevents a single native call from building an unbounded value. */
+#define MAX_BYTE_FILE (1024u * 1024u)
+
+NATIVE(lib_write_bytes) {
+    const HStringObject* path = text(argv[0]);
+    HArrayObject* bytes = object_of(argv[1], HOBJ_ARRAY);
+    FILE* file;
+    size_t i;
+    bool ok = true;
+    (void)argc;
+    if (!path || !bytes) return fail(vm, "write_bytes: expected a path and an array of bytes");
+    if (bytes->count > MAX_BYTE_FILE) return fail(vm, "write_bytes: byte array exceeds 1 MiB");
+    for (i = 0; i < bytes->count; ++i) {
+        if (bytes->items[i].tag != HVAL_INT || bytes->items[i].as.integer < 0 || bytes->items[i].as.integer > 255)
+            return fail(vm, "write_bytes: each item must be an integer from 0 to 255");
+    }
+    file = fopen(path->chars, "wb");
+    if (!file) return fail(vm, "write_bytes: cannot open the file");
+    for (i = 0; ok && i < bytes->count; ++i) {
+        unsigned char byte = (unsigned char)bytes->items[i].as.integer;
+        ok = fwrite(&byte, 1, 1, file) == 1;
+    }
+    if (fclose(file) != 0 || !ok) return fail(vm, "write_bytes: write failed");
+    *out = hvm_value_nil();
+    return true;
+}
+
+NATIVE(lib_read_bytes) {
+    const HStringObject* path = text(argv[0]);
+    HArrayObject* bytes;
+    HValue root;
+    HValue* root_slot;
+    FILE* file;
+    size_t count = 0;
+    int c;
+    (void)argc;
+    if (!path) return fail(vm, "read_bytes: the path must be a string");
+    file = fopen(path->chars, "rb");
+    if (!file) return fail(vm, "read_bytes: cannot open the file");
+    bytes = hvm_array_new(vm);
+    if (!bytes) { fclose(file); return fail(vm, "read_bytes: out of memory"); }
+    if (vm->stack_top >= vm->stack + HVM_STACK_MAX) {
+        fclose(file);
+        return fail(vm, "read_bytes: VM stack is full");
+    }
+    root = hvm_value_object((HObject*)bytes);
+    root_slot = vm->stack_top;
+    *root_slot = root;
+    vm->stack_top++;
+    while ((c = fgetc(file)) != EOF) {
+        HValue byte = hvm_value_int(c);
+        if (++count > MAX_BYTE_FILE || !hvm_array_push(vm, bytes, &byte)) {
+            vm->stack_top = root_slot;
+            fclose(file);
+            return fail(vm, count > MAX_BYTE_FILE ? "read_bytes: file exceeds 1 MiB" : "read_bytes: out of memory");
+        }
+    }
+    if (ferror(file)) {
+        vm->stack_top = root_slot;
+        fclose(file);
+        return fail(vm, "read_bytes: read failed");
+    }
+    fclose(file);
+    vm->stack_top = root_slot;
+    *out = root;
+    return true;
+}
+
 /* json.c */
 bool lib_json_parse(HVM* vm, int argc, const HValue* argv, HValue* out);
 bool lib_json_stringify(HVM* vm, int argc, const HValue* argv, HValue* out);

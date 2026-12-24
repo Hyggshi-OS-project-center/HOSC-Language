@@ -1,0 +1,10 @@
+package main
+func main() {
+    var values = [2, 4, 6]
+    push(values, 8)
+    var total = 0
+    for value in values { total += value }
+    let record = {"total": total}
+    print(record["total"])
+    print(len(values))
+}

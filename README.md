@@ -21,7 +21,7 @@ scripts, and checked-in examples.
 | --- | --- |
 | Compiler | Parses HOSC source through the C frontend and emits `.hbc` bytecode. |
 | Imports | Resolves quoted imports relative to the source and dotted modules from the source directory or standard-library root. |
-| Standard library | Separate HOSC modules for array, string, and numeric helpers under `stdlib/std/`. |
+| Standard library | Separate HOSC modules for array, string, math, collections, and opt-in file helpers under `stdlib/std/`. |
 | HVM | Runs bytecode with call frames, stack values, constants, globals, native calls, mark-sweep GC, and configurable execution budgets. |
 | Runtime | Provides `hosc_runtime_run_file`, `hosc_runtime_run_bytecode`, and embedding helpers. |
 | CLI | Supports `run`, `build`, `check`, `fmt`, `test`, and `version` commands. |
@@ -109,7 +109,8 @@ func main() {
 The HOSC standard library is separate from the native runtime and is written in
 HOSC. Import modules with names such as `std.array`, `std.string`, and
 `std.math`; see [`stdlib/README.md`](stdlib/README.md) for available functions
-and `HOSC_STDLIB_PATH` configuration.
+and `HOSC_STDLIB_PATH` configuration. The compiler self-hosting stages and
+required proof are tracked in [`docs/SELF_HOSTING_ROADMAP.md`](docs/SELF_HOSTING_ROADMAP.md).
 
 Run a framework GUI example:
 

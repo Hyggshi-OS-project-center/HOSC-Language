@@ -16,6 +16,7 @@
     X("substr", lib_substr, 3) X("find", lib_find, 2) X("split", lib_split, 2) \
     X("join", lib_join, 2) X("replace", lib_replace, 3) X("upper", lib_upper, 1) \
     X("lower", lib_lower, 1) X("trim", lib_trim, 1) X("abs", lib_abs, 1) \
+    X("bytes_of_string", lib_bytes_of_string, 1) \
     X("min", lib_min, 2) X("max", lib_max, 2) X("floor", lib_floor, 1) \
     X("ceil", lib_ceil, 1) X("round", lib_round, 1) X("sqrt", lib_sqrt, 1) \
     X("pow", lib_pow, 2) X("random", lib_random, 0) X("random_int", lib_random_int, 2) \
@@ -26,7 +27,8 @@
 /* Files: registered only by hosts that trust the script. */
 #define HOSC_FILE_LIBRARY(X) \
     X("read_file", lib_read_file, 1) X("write_file", lib_write_file, 2) \
-    X("file_exists", lib_file_exists, 1)
+    X("file_exists", lib_file_exists, 1) \
+    X("read_bytes", lib_read_bytes, 1) X("write_bytes", lib_write_bytes, 2)
 
 /* Network: registered only by hosts that grant network access. */
 #define HOSC_NETWORK_LIBRARY(X) \

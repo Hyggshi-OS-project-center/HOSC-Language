@@ -64,3 +64,43 @@ add_test(
     -DEXPECTED_FILE=${CMAKE_CURRENT_SOURCE_DIR}/stdlib.expected
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_output.cmake
 )
+
+add_test(
+  NAME hosc_byte_io
+  COMMAND ${CMAKE_COMMAND}
+    -DHOSC_EXECUTABLE=$<TARGET_FILE:hosc>
+    -DSOURCE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/byte_io.hosc
+    -DEXPECTED_FILE=${CMAKE_CURRENT_SOURCE_DIR}/byte_io.expected
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_byte_io.cmake
+)
+
+add_test(
+  NAME hosc_self_hosting_corpus
+  COMMAND ${CMAKE_COMMAND}
+    -DHOSC_EXECUTABLE=$<TARGET_FILE:hosc>
+    -DCORPUS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/self_hosting/corpus
+    "-DCASE_NAMES=hello;control_flow;control_flow_full;collections;multi_print;arrays;map_literal"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_self_hosting_corpus.cmake
+)
+
+add_test(
+  NAME hosc_portable_bytecode_roundtrip
+  COMMAND ${CMAKE_COMMAND}
+    -DHOSC_EXECUTABLE=$<TARGET_FILE:hosc>
+    -DHVM_HOST=$<TARGET_FILE:hvm_host>
+    -DSOURCE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/self_hosting/corpus/hello.hosc
+    -DEXPECTED_FILE=${CMAKE_CURRENT_SOURCE_DIR}/self_hosting/corpus/hello.expected
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_bytecode_roundtrip.cmake
+)
+
+add_test(
+  NAME hosc_compiler1_smoke
+  COMMAND ${CMAKE_COMMAND}
+    -DHOSC_EXECUTABLE=$<TARGET_FILE:hosc>
+    -DHVM_HOST=$<TARGET_FILE:hvm_host>
+    -DCOMPILER1_SOURCE=${CMAKE_SOURCE_DIR}/compiler1/compiler1.hosc
+    -DREPO_DIR=${CMAKE_SOURCE_DIR}
+    -DCORPUS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/self_hosting/corpus
+    "-DCASE_NAMES=hello;control_flow;multi_print;arrays;map_literal"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_compiler1.cmake
+)

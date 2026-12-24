@@ -1,6 +1,9 @@
 import std.array
 import std.string
 import std.math
+import std.collections
+import std.file
+import std.bytes
 
 func main() {
     print(std_array_contains([2, 4, 6], 4))
@@ -13,4 +16,23 @@ func main() {
     print(std_math_clamp(12, 0, 10))
     print(std_math_gcd(24, 18))
     print(std_math_sum([1, 2, 3, 4]))
+    let map = {"x": 7}
+    print(std_map_get_or(map, "x", 0))
+    print(std_map_get_or(map, "missing", 9))
+    print(std_map_copy(map))
+    print(std_array_flatten_once([[1, 2], [], [3]]))
+    let queue = std_queue_new()
+    std_queue_push(queue, "a")
+    std_queue_push(queue, "b")
+    print(std_queue_len(queue))
+    print(std_queue_pop(queue))
+    print(std_queue_pop(queue))
+    var encoded = []
+    std_bytes_append_u8(encoded, 127)
+    std_bytes_append_u16_le(encoded, 4660)
+    std_bytes_append_u32_le(encoded, 22136, 4660)
+    print(encoded)
+    var text_bytes = []
+    std_bytes_append_string(text_bytes, "Aé")
+    print(text_bytes)
 }

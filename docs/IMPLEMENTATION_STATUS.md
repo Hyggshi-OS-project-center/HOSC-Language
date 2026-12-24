@@ -15,8 +15,13 @@ and a usable path in this checkout; it does not imply production hardening.
 - Separate framework runtime and VS Code extension source.
 - Standalone Node LSP with compiler-backed diagnostics, completion, hover,
   definition, references, document symbols, and formatting.
-- Seven CTest cases, including lexer/parser/semantic, bytecode/GC/import,
-  formatter, and language-feature regressions.
+- Twelve CTest cases, including a Stage 0/Compiler 1 shared corpus, HBC1
+  build/load/run round trip, byte I/O permission checks, and language regressions.
+- Initial Compiler 1 prototype in HOSC for print statements, integer addition,
+  integer array literals, string-keyed maps with integer values, and a limited
+  literal-boolean `if/else` and `while` form.
+- Portable HBC1 writer with explicit little-endian fields; loader retains HBC0
+  compatibility.
 - HVM bytecode validation for instruction operands and branch target bounds.
 - Configurable per-run instruction and managed-heap budgets, with 10,000,000
   instructions and 64 MiB as defaults.
@@ -49,6 +54,9 @@ and a usable path in this checkout; it does not imply production hardening.
 - Generics, interfaces, and a formal package/visibility model. The syntax and
   semantics docs describe current behavior, but there is no stable
   compatibility specification.
+- A general-purpose HOSC compiler. Compiler 1 does not yet implement control
+  loops, variable-backed conditions, collection mutation/iteration, or
+  self-compilation.
 - A source-level debugger with functioning breakpoints, stepping, stack
   inspection, and variable inspection. The VS Code adapter is launch-only.
 - Fine-grained filesystem path/network host policies, process sandboxing, and

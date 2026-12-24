@@ -1,0 +1,50 @@
+// Portable little-endian byte encoders for compiler and file-format tooling.
+// Each function appends bytes to and returns the supplied mutable array.
+func std_bytes_append_u8(output, value) {
+    if value < 0 || value > 255 { throw "u8 value out of range" }
+    push(output, value)
+    return output
+}
+
+func std_bytes_append_u16_le(output, value) {
+    if value < 0 || value > 65535 { throw "u16 value out of range" }
+    push(output, value % 256)
+    push(output, value / 256)
+    return output
+}
+
+func std_bytes_append_u32_le(output, low16, high16) {
+    if low16 < 0 || low16 > 65535 || high16 < 0 || high16 > 65535 {
+        throw "u32 halves must be u16 values"
+    }
+    push(output, low16 % 256)
+    push(output, low16 / 256)
+    push(output, high16 % 256)
+    push(output, high16 / 256)
+    return output
+}
+
+func std_bytes_append_u32_from_int_le(output, value) {
+    if value < 0 || value > 2147483647 { throw "u32 integer value out of supported range" }
+    return std_bytes_append_u32_le(output, value % 65536, value / 65536)
+}
+
+func std_bytes_append_i64_nonnegative_le(output, value) {
+    if value < 0 || value > 2147483647 { throw "i64 value out of supported range" }
+    std_bytes_append_u32_from_int_le(output, value)
+    std_bytes_append_u32_le(output, 0, 0)
+    return output
+}
+
+func std_bytes_append_all(output, values) {
+    for value in values { std_bytes_append_u8(output, value) }
+    return output
+}
+
+func std_bytes_append_string(output, value) {
+    let encoded = bytes_of_string(value)
+    std_bytes_append_u32_le(output, len(encoded) % 65536, len(encoded) / 65536)
+    std_bytes_append_all(output, encoded)
+    return output
+}
+

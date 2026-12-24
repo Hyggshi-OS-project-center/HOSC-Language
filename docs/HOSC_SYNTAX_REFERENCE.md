@@ -294,6 +294,8 @@ Each module is loaded once. All modules share one namespace.
 | `http.get(url)`, `http.post(url, body, type)` | See HTTP |
 | `input(prompt)` | Read one line; error at end of input |
 | `read_file(path)`, `write_file(path, text)`, `file_exists(path)` | Paths are relative to the working directory |
+| `read_bytes(path)`, `write_bytes(path, bytes)` | File opt-in required; byte arrays are limited to 1 MiB |
+| `bytes_of_string(s)` | UTF-8 bytes as an integer array |
 | `audio.play("a.mp3")` | Plays and waits until done; returns `true`/`false` |
 | `audio.play({ src: "a.mp3" })` | Config form; only `src` has an effect |
 

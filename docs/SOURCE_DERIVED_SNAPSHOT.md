@@ -29,7 +29,7 @@ Top-level CMake builds these targets:
 - `hosc` executable from `cli/`
 - `hvm_host` executable from `runtime/src/entry/main_host.c`
 
-`tests/` is added when `HOSC_BUILD_TESTS=ON` and currently registers seven CTest cases, including lexer/parser/semantic, bytecode/GC/import, CLI, formatter, and language-feature regressions.
+`tests/` is added when `HOSC_BUILD_TESTS=ON` and currently registers twelve CTest cases, including lexer/parser/semantic, bytecode/GC/import, byte I/O, the self-hosting corpus, Compiler 1 smoke, CLI, formatter, and language-feature regressions.
 
 ## Bootstrap Build Script
 

@@ -1,0 +1,5 @@
+package main
+func main() {
+    while false { print("skipped") }
+    if true { print("yes") } else { print("no") }
+}
