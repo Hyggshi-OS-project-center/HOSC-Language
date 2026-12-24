@@ -1,0 +1,42 @@
+(* Compiler 1 prototype grammar. This is not the complete HOSC grammar. *)
+
+program          = [ package_decl ], { helper_decl }, main_decl, EOF ;
+package_decl     = "package", "main" ;
+
+helper_decl      = "func", identifier, "(", [ parameter_list ], ")",
+                   "{", "print", "(", helper_print_value, ")", "}" ;
+parameter_list   = identifier, { ",", identifier } ;
+helper_print_value = string_literal | identifier ;
+
+main_decl        = "func", "main", "(", ")", "{", { main_statement }, "}" ;
+main_statement   = print_statement
+                 | helper_call
+                 | if_statement
+                 | while_statement ;
+
+print_statement  = "print", "(", print_value, ")", [ ";" ] ;
+print_value      = expression | string_literal | array_literal | map_literal ;
+helper_call      = helper_identifier, "(", [ string_literal, { ",", string_literal } ], ")", [ ";" ] ;
+
+if_statement     = "if", boolean_literal, "{", print_string_body, "}",
+                   [ "else", "{", print_string_body, "}" ] ;
+while_statement  = "while", boolean_literal, "{", print_string_body, "}" ;
+print_string_body = "print", "(", string_literal, ")" ;
+
+array_literal    = "[", [ integer_literal, { ",", integer_literal }, [ "," ] ], "]" ;
+map_literal      = "{", [ map_pair, { ",", map_pair }, [ "," ] ], "}" ;
+map_pair         = string_literal, ":", integer_literal ;
+
+expression       = comparison ;
+comparison       = additive, { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ), additive } ;
+additive         = multiplicative, { ( "+" | "-" ), multiplicative } ;
+multiplicative   = unary, { ( "*" | "/" | "%" ), unary } ;
+unary            = [ "-" | "!" ], primary ;
+primary          = integer_literal | boolean_literal | "(", expression, ")" ;
+
+boolean_literal  = "true" | "false" ;
+integer_literal  = digit, { digit } ;
+string_literal   = '"', { ? any character except quote, backslash, or newline ? }, '"' ;
+identifier       = letter_or_underscore, { letter_or_underscore | digit } ;
+digit            = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+letter_or_underscore = "_" | "a".."z" | "A".."Z" ;
