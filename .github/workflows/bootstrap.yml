@@ -1,0 +1,33 @@
+name: HOSC Bootstrap CI
+
+on:
+  push:
+    branches: [main, insider]
+  pull_request:
+    branches: [main, insider]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    name: Bootstrap (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -S . -B build/bootstrap-ci -DHOSC_BUILD_TESTS=ON
+
+      - name: Build bootstrap compiler and tests
+        run: cmake --build build/bootstrap-ci --config Release --target hosc-bootstrap bootstrap_tests --parallel
+
+      - name: Run bootstrap tests
+        run: ctest --test-dir build/bootstrap-ci -C Release --output-on-failure -R bootstrap_lexer_parser_interp
