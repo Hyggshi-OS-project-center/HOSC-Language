@@ -91,7 +91,7 @@ func c1_lex(source) {
             push(tokens, c1_token("operator", ch, position["line"], position["column"], i))
             position["column"] += 1
             i++
-        } else if find("(){};[],:", ch) >= 0 {
+        } else if find("(){};[],:.", ch) >= 0 {
             push(tokens, c1_token("punct", ch, position["line"], position["column"], i))
             position["column"] += 1
             i++
@@ -272,9 +272,27 @@ func c1_parse(tokens) {
     var p = 0
     var statements = []
     var helpers = {}
+    var imports = []
     if len(tokens) >= 2 && tokens[0]["value"] == "package" {
         p = c1_expect(tokens, p, "name", "package")
         p = c1_expect(tokens, p, "name", "main")
+    }
+    while p < len(tokens) && tokens[p]["value"] == "import" {
+        p = c1_expect(tokens, p, "name", "import")
+        if p < len(tokens) && tokens[p]["kind"] == "string" {
+            push(imports, tokens[p]["value"])
+            p++
+        } else {
+            if p >= len(tokens) || tokens[p]["kind"] != "name" { c1_fail("expected module name after import", 1, 1) }
+            var module_name = tokens[p]["value"]
+            p++
+            while p + 1 < len(tokens) && tokens[p]["value"] == "." {
+                if tokens[p + 1]["kind"] != "name" { c1_fail("expected module segment after '.'", tokens[p]["line"], tokens[p]["column"]) }
+                module_name = module_name + "." + tokens[p + 1]["value"]
+                p += 2
+            }
+            push(imports, module_name)
+        }
     }
     while p + 1 < len(tokens) && tokens[p]["value"] == "func" && tokens[p + 1]["value"] != "main" {
         p = c1_expect(tokens, p, "name", "func")
@@ -492,40 +510,274 @@ func c1_parse(tokens) {
         let token = tokens[p]
         c1_fail("unexpected token after main function", token["line"], token["column"])
     }
-    return {"statements": statements, "helpers": helpers}
+    return {"statements": statements, "helpers": helpers, "imports": imports}
+}
+
+func c1_native_name(name) {
+    if name == "std_file_write_text" { return "write_file" }
+    if name == "std_file_read_text" { return "read_file" }
+    if name == "std_file_exists" { return "file_exists" }
+    if name == "std_file_read_bytes" { return "read_bytes" }
+    if name == "std_file_write_bytes" { return "write_bytes" }
+    return name
+}
+
+func c1_check_general_expression(node, locals) {
+    if node["kind"] == "integer" { return "integer" }
+    if node["kind"] == "string" { return "string" }
+    if node["kind"] == "boolean" { return "boolean" }
+    if node["kind"] == "variable" {
+        if !has(locals, node["name"]) { c1_fail("unknown variable '" + node["name"] + "'", node["line"], node["column"]) }
+        return locals[node["name"]]
+    }
+    if node["kind"] == "call" {
+        let name = c1_native_name(node["name"])
+        var expected = -1
+        if name == "print" || name == "read_file" || name == "file_exists" { expected = 1 }
+        else if name == "write_file" { expected = 2 }
+        else { c1_fail("unknown function '" + node["name"] + "'", node["line"], node["column"]) }
+        if len(node["arguments"]) != expected { c1_fail("function argument count does not match parameters", node["line"], node["column"]) }
+        for argument in node["arguments"] { c1_check_general_expression(argument, locals) }
+        if name == "read_file" { return "string" }
+        if name == "file_exists" { return "boolean" }
+        return "nil"
+    }
+    if node["kind"] == "unary" {
+        let value_type = c1_check_general_expression(node["operand"], locals)
+        if node["operator"] == "-" && value_type == "integer" { return "integer" }
+        if node["operator"] == "!" && value_type == "boolean" { return "boolean" }
+        c1_fail("invalid unary operand type", node["line"], node["column"])
+    }
+    let left_type = c1_check_general_expression(node["left"], locals)
+    let right_type = c1_check_general_expression(node["right"], locals)
+    if node["operator"] == "&&" || node["operator"] == "||" { c1_fail("logical expression code generation is not implemented", node["line"], node["column"]) }
+    if node["operator"] == "==" || node["operator"] == "!=" || node["operator"] == "<" || node["operator"] == "<=" || node["operator"] == ">" || node["operator"] == ">=" {
+        if left_type != right_type { c1_fail("comparison operands must have matching types", node["line"], node["column"]) }
+        return "boolean"
+    }
+    if left_type != "integer" || right_type != "integer" { c1_fail("arithmetic operands must be integers", node["line"], node["column"]) }
+    return "integer"
 }
 
 func c1_check(program) {
     let statements = program["statements"]
+    var locals = {}
+    var local_names = []
+    for module in program["imports"] {
+        if module != "std.file" { c1_fail("unsupported import '" + module + "'", 1, 1) }
+    }
     if len(statements) > 65535 { throw "Compiler1: function has too many statements" }
     for statement in statements {
-        if statement["kind"] == "if" || statement["kind"] == "while" { continue }
-        if statement["kind"] == "variable_declaration" || statement["kind"] == "assignment" || statement["kind"] == "call_statement" {
-            c1_fail(statement["kind"] + " parsed into AST; semantic/codegen support is the next stage", statement["line"], statement["column"])
+        if statement["kind"] == "variable_declaration" {
+            if has(locals, statement["name"]) { c1_fail("duplicate local variable '" + statement["name"] + "'", statement["line"], statement["column"]) }
+            let value_type = c1_check_general_expression(statement["initializer"], locals)
+            locals[statement["name"]] = value_type
+            push(local_names, statement["name"])
+            continue
+        }
+        if statement["kind"] == "assignment" { c1_fail("assignment code generation is not implemented", statement["line"], statement["column"]) }
+        if statement["kind"] == "call_statement" {
+            c1_check_general_expression(statement["call"], locals)
+            continue
+        }
+        if statement["kind"] == "if" || statement["kind"] == "while" {
+            if len(program["imports"]) > 0 { c1_fail("control flow with imports is not supported by this code generator yet", statement["line"], statement["column"]) }
+            continue
         }
         if statement["kind"] != "print" { throw "Compiler1: unsupported statement" }
         if statement["type"] == "expression" {
-            c1_check_expression(statement["expression"])
+            c1_check_general_expression(statement["expression"], locals)
         } else if statement["type"] != "string" && statement["type"] != "integer" && statement["type"] != "add" && statement["type"] != "array" && statement["type"] != "map" {
             c1_fail("unsupported literal type", statement["line"], statement["column"])
         }
-        if statement["type"] == "integer" && statement["value"] < 0 {
-            c1_fail("negative integers are not supported yet", statement["line"], statement["column"])
-        }
-        if statement["type"] == "add" && (statement["left"] < 0 || statement["right"] < 0) {
-            c1_fail("addition operands must be nonnegative", statement["line"], statement["column"])
-        }
-        if statement["type"] == "array" && len(statement["values"]) > 65535 {
-            c1_fail("array literal has too many elements", statement["line"], statement["column"])
-        }
-        if statement["type"] == "map" && len(statement["pairs"]) > 32767 {
-            c1_fail("map literal has too many entries", statement["line"], statement["column"])
+        if statement["type"] == "integer" && statement["value"] < 0 { c1_fail("negative integers are not supported yet", statement["line"], statement["column"]) }
+        if statement["type"] == "add" && (statement["left"] < 0 || statement["right"] < 0) { c1_fail("addition operands must be nonnegative", statement["line"], statement["column"]) }
+        if statement["type"] == "array" && len(statement["values"]) > 65535 { c1_fail("array literal has too many elements", statement["line"], statement["column"]) }
+        if statement["type"] == "map" && len(statement["pairs"]) > 32767 { c1_fail("map literal has too many entries", statement["line"], statement["column"]) }
+        if len(program["imports"]) > 0 && (statement["type"] == "array" || statement["type"] == "map") {
+            c1_fail("collection literals with imports are not supported by this code generator yet", statement["line"], statement["column"])
         }
     }
     return program
 }
 
+func c1_general_add_string(strings, value) {
+    if !std_array_contains(strings, value) { push(strings, value) }
+    return std_array_index_of(strings, value)
+}
+
+func c1_general_add_global(strings, globals, name) {
+    let native = c1_native_name(name)
+    if !std_array_contains(globals, native) { push(globals, native) }
+    c1_general_add_string(strings, native)
+    return std_array_index_of(globals, native)
+}
+
+func c1_general_collect_expression(node, strings, globals, constants) {
+    if node["kind"] == "integer" {
+        push(constants, {"tag": "integer", "value": node["value"]})
+        return
+    }
+    if node["kind"] == "string" {
+        let string_index = c1_general_add_string(strings, node["value"])
+        push(constants, {"tag": "string", "value": string_index})
+        return
+    }
+    if node["kind"] == "boolean" { return }
+    if node["kind"] == "variable" { return }
+    if node["kind"] == "call" {
+        c1_general_add_global(strings, globals, node["name"])
+        for argument in node["arguments"] { c1_general_collect_expression(argument, strings, globals, constants) }
+        return
+    }
+    if node["kind"] == "unary" { c1_general_collect_expression(node["operand"], strings, globals, constants); return }
+    c1_general_collect_expression(node["left"], strings, globals, constants)
+    c1_general_collect_expression(node["right"], strings, globals, constants)
+}
+
+func c1_general_local_slot(local_names, name) {
+    let index = std_array_index_of(local_names, name)
+    if index < 0 { return -1 }
+    return index + 1
+}
+
+func c1_general_emit_expression(code, node, strings, globals, local_names, constant_index) {
+    if node["kind"] == "boolean" {
+        if node["value"] { std_bytes_append_u8(code, 3) } else { std_bytes_append_u8(code, 4) }
+        return
+    }
+    if node["kind"] == "variable" {
+        std_bytes_append_u8(code, 7)
+        std_bytes_append_u16_le(code, c1_general_local_slot(local_names, node["name"]))
+        return
+    }
+    if node["kind"] == "integer" || node["kind"] == "string" {
+        std_bytes_append_u8(code, 1)
+        std_bytes_append_u16_le(code, constant_index["value"])
+        constant_index["value"]++
+        return
+    }
+    if node["kind"] == "call" {
+        std_bytes_append_u8(code, 9)
+        std_bytes_append_u16_le(code, std_array_index_of(globals, c1_native_name(node["name"])))
+        for argument in node["arguments"] { c1_general_emit_expression(code, argument, strings, globals, local_names, constant_index) }
+        std_bytes_append_u8(code, 27)
+        std_bytes_append_u16_le(code, len(node["arguments"]))
+        return
+    }
+    if node["kind"] == "unary" {
+        c1_general_emit_expression(code, node["operand"], strings, globals, local_names, constant_index)
+        if node["operator"] == "-" { std_bytes_append_u8(code, 16) } else { std_bytes_append_u8(code, 17) }
+        return
+    }
+    c1_general_emit_expression(code, node["left"], strings, globals, local_names, constant_index)
+    c1_general_emit_expression(code, node["right"], strings, globals, local_names, constant_index)
+    if node["operator"] == "+" { std_bytes_append_u8(code, 12) }
+    else if node["operator"] == "-" { std_bytes_append_u8(code, 13) }
+    else if node["operator"] == "*" { std_bytes_append_u8(code, 14) }
+    else if node["operator"] == "/" { std_bytes_append_u8(code, 15) }
+    else if node["operator"] == "%" { std_bytes_append_u8(code, 30) }
+    else if node["operator"] == "==" { std_bytes_append_u8(code, 18) }
+    else if node["operator"] == "!=" { std_bytes_append_u8(code, 19) }
+    else if node["operator"] == "<" { std_bytes_append_u8(code, 20) }
+    else if node["operator"] == "<=" { std_bytes_append_u8(code, 21) }
+    else if node["operator"] == ">" { std_bytes_append_u8(code, 22) }
+    else { std_bytes_append_u8(code, 23) }
+}
+
+func c1_emit_general(program) {
+    let statements = program["statements"]
+    var strings = ["main"]
+    var globals = []
+    var constants = []
+    var local_names = []
+    var code = []
+    var output = []
+    var constant_index = {"value": 0}
+    c1_general_add_global(strings, globals, "print")
+    for statement in statements {
+        if statement["kind"] == "variable_declaration" {
+            push(local_names, statement["name"])
+            c1_general_collect_expression(statement["initializer"], strings, globals, constants)
+        } else if statement["kind"] == "call_statement" {
+            c1_general_collect_expression(statement["call"], strings, globals, constants)
+        } else if statement["kind"] == "print" {
+            c1_general_add_global(strings, globals, "print")
+            if statement["type"] == "expression" { c1_general_collect_expression(statement["expression"], strings, globals, constants) }
+            else if statement["type"] == "string" {
+                let string_index = c1_general_add_string(strings, statement["value"])
+                push(constants, {"tag": "string", "value": string_index})
+            }
+        }
+    }
+    for statement in statements {
+        if statement["kind"] == "variable_declaration" {
+            c1_general_emit_expression(code, statement["initializer"], strings, globals, local_names, constant_index)
+            std_bytes_append_u8(code, 8)
+            std_bytes_append_u16_le(code, c1_general_local_slot(local_names, statement["name"]))
+            std_bytes_append_u8(code, 5)
+        } else if statement["kind"] == "call_statement" {
+            c1_general_emit_expression(code, statement["call"], strings, globals, local_names, constant_index)
+            std_bytes_append_u8(code, 5)
+        } else if statement["kind"] == "print" {
+            std_bytes_append_u8(code, 9)
+            std_bytes_append_u16_le(code, std_array_index_of(globals, "print"))
+            if statement["type"] == "expression" {
+                c1_general_emit_expression(code, statement["expression"], strings, globals, local_names, constant_index)
+            } else {
+                std_bytes_append_u8(code, 1)
+                std_bytes_append_u16_le(code, constant_index["value"])
+                constant_index["value"]++
+            }
+            std_bytes_append_u8(code, 27)
+            std_bytes_append_u16_le(code, 1)
+            std_bytes_append_u8(code, 5)
+        }
+    }
+    std_bytes_append_all(code, [2, 28])
+
+    std_bytes_append_all(output, bytes_of_string("HBC1"))
+    std_bytes_append_u16_le(output, 1)
+    std_bytes_append_u16_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, len(strings))
+    std_bytes_append_u32_from_int_le(output, len(constants))
+    std_bytes_append_u32_from_int_le(output, len(globals))
+    std_bytes_append_u32_from_int_le(output, 1)
+    std_bytes_append_u32_from_int_le(output, len(code))
+    std_bytes_append_u32_from_int_le(output, 0)
+    for value in strings { std_bytes_append_string(output, value) }
+    for constant in constants {
+        if constant["tag"] == "integer" {
+            std_bytes_append_u8(output, 1)
+            std_bytes_append_i64_nonnegative_le(output, constant["value"])
+        } else {
+            std_bytes_append_u8(output, 3)
+            std_bytes_append_u32_from_int_le(output, constant["value"])
+        }
+    }
+    for name in globals {
+        std_bytes_append_u32_from_int_le(output, std_array_index_of(strings, name))
+        std_bytes_append_u8(output, 0)
+    }
+    std_bytes_append_u32_from_int_le(output, 0)
+    std_bytes_append_u16_le(output, 0)
+    std_bytes_append_u16_le(output, len(local_names) + 1)
+    std_bytes_append_u16_le(output, 64)
+    std_bytes_append_u16_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, 0)
+    std_bytes_append_u32_from_int_le(output, len(code))
+    std_bytes_append_all(output, code)
+    return output
+}
+
 func c1_emit(program) {
+    if len(program["imports"]) > 0 { return c1_emit_general(program) }
+    for statement in program["statements"] {
+        if statement["kind"] == "variable_declaration" || statement["kind"] == "call_statement" { return c1_emit_general(program) }
+        if statement["kind"] == "if" || statement["kind"] == "while" { continue }
+        if statement["type"] == "expression" && (statement["expression"]["kind"] == "variable" || statement["expression"]["kind"] == "call") { return c1_emit_general(program) }
+    }
     let statements = program["statements"]
     var string_count = 2
     var constant_count = 0

@@ -1,8 +1,10 @@
 (* Compiler 1 parser syntax. Semantic analysis and code generation intentionally
    accept a smaller subset while the AST is being generalized. *)
 
-program              = [ package_decl ], { helper_decl }, main_decl, EOF ;
+program              = [ package_decl ], { import_decl }, { helper_decl }, main_decl, EOF ;
 package_decl         = "package", "main" ;
+import_decl          = "import", ( string_literal | module_name ) ;
+module_name          = identifier, { ".", identifier } ;
 
 helper_decl          = "func", identifier, "(", [ parameter_list ], ")",
                        "{", "print", "(", helper_print_value, ")", "}" ;

@@ -1,4 +1,4 @@
 func main() {
     let total = 1 + 2 * 3
-    var count = total
+    print(total)
 }

@@ -101,6 +101,6 @@ add_test(
     -DCOMPILER1_SOURCE=${CMAKE_SOURCE_DIR}/compiler1/compiler1.hosc
     -DREPO_DIR=${CMAKE_SOURCE_DIR}
     -DCORPUS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/self_hosting/corpus
-    "-DCASE_NAMES=hello;control_flow;multi_print;arrays;map_literal;helper_function"
+    "-DCASE_NAMES=hello;control_flow;multi_print;arrays;map_literal;helper_function;parser_variables;parser_general_call"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_compiler1.cmake
 )

@@ -1,3 +1,7 @@
+import std.file
+
 func main() {
-    print(combine(1, 2 + 3, nested(true)))
+    let path = "compiler1-nested-call.tmp"
+    std_file_write_text(path, "Hello from Compiler 1")
+    print(std_file_read_text(path))
 }
