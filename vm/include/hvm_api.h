@@ -35,7 +35,12 @@ typedef struct HNativeRegistryEntry {
 typedef struct HVMConfig {
     bool enable_gc;
     bool enable_trace;
+    uint64_t max_instructions_per_run; /* zero selects the safe default */
+    size_t max_heap_bytes;             /* zero selects the safe default */
 } HVMConfig;
+
+#define HVM_DEFAULT_INSTRUCTION_LIMIT UINT64_C(10000000)
+#define HVM_DEFAULT_HEAP_LIMIT ((size_t)64 * 1024 * 1024)
 
 #define HVM_TASKS_MAX 1000
 
@@ -74,6 +79,7 @@ typedef struct HVM {
     HObject* objects_head;
     size_t bytes_allocated;
     size_t gc_threshold;
+    uint64_t instructions_executed;
 
     HVMConfig config;
     char last_error[256];
@@ -95,6 +101,7 @@ bool hvm_register_native(HVM* vm, const char* name, int arity, HNativeFn fn);
 bool hvm_load_bytecode(HVM* vm, const HBytecode* bc);
 int hvm_execute(HVM* vm, const HBytecode* bc);
 int hvm_execute_entry(HVM* vm);
+bool hvm_validate_bytecode(HVM* vm, const HBytecode* bc);
 const char* hvm_last_error(HVM* vm);
 
 uint16_t hvm_read_u16(const uint8_t* ip);
@@ -112,5 +119,6 @@ HNativeObject* hvm_lookup_native(HVM* vm, const char* name);
 void hvm_register_builtin_natives(HVM* vm);
 void hvm_register_stdlib(HVM* vm);
 void hvm_register_file_natives(HVM* vm);
+void hvm_register_network_natives(HVM* vm);
 
 #endif

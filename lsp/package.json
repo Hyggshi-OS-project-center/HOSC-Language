@@ -1,0 +1,10 @@
+{
+  "name": "hosc-language-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone Language Server Protocol server for HOSC",
+  "scripts": { "start": "node src/server.js" },
+  "engines": {
+    "node": ">=18"
+  }
+}

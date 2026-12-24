@@ -5,7 +5,7 @@
 
 int hosc_cli_command_run(const char* path);
 /** If `output_hbc` is non-NULL, write bytecode there. Else if `keep_bytecode`, write `<stem>.hbc` beside source. Then run. */
-int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_bytecode);
+int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_bytecode, int allow_files, int allow_network);
 int hosc_cli_command_build(const char* path);
 int hosc_cli_command_build_ex(const char* path, const char* output_hbc);
 int hosc_cli_command_check(const char* path);

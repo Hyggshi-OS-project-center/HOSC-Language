@@ -38,20 +38,21 @@ Use:
 .\tools\bin\hosc.exe version
 ```
 
-The current CLI parser supports `version`, not `--version`.
+The current CLI accepts both `version` and `--version`.
 
-## `hosc build -o out.hbc` Fails
+## Choose a Bytecode Output Path
 
-`build` currently accepts only:
+`build` accepts an optional output path:
 
 ```powershell
 .\tools\bin\hosc.exe build path\to\file.hosc
 ```
 
-Use `run` when a custom bytecode output path is needed:
+Without `-o`, the compiler writes bytecode next to the source. Use `-o` to
+choose another path:
 
 ```powershell
-.\tools\bin\hosc.exe run path\to\file.hosc -o build\out.hbc
+.\tools\bin\hosc.exe build path\to\file.hosc -o build\out.hbc
 ```
 
 ## `hosc fmt --check` Reports Formatting Required
@@ -144,7 +145,7 @@ The scan found these cleanup candidates:
 
 | Item | Reason |
 | --- | --- |
-| Generated build directories | `build/`, `framework/build/`, `lsp/out/`, and `vscode-extension/out/` should be treated as generated artifacts. |
+| Generated build directories | `build/`, `framework/build/`, and `vscode-extension/out/` should be treated as generated artifacts. The standalone `lsp/` server runs directly from source. |
 | Checked-in binaries | `tools/bin/*.exe` and `framework/bin/hosc_framework.exe` may be useful locally but should be intentionally managed before public release. |
 | Empty `examples/` directory | Either restore canonical examples or update all tests/docs to use `framework/examples/Hello.hosc`. |
 | Stale framework examples | Some older project history references `window.hosc` and `smoke.hosc`, which are absent in this snapshot. |

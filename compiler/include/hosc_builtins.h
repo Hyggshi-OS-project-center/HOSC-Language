@@ -23,10 +23,13 @@
     X("json.parse", lib_json_parse, 1) X("json.stringify", lib_json_stringify, 1) \
     X("yield", lib_yield, 0) X("sleep", lib_sleep, 1) X("wait_all", lib_wait_all, 0)
 
-/* Files and network: registered only by hosts that trust the script. */
+/* Files: registered only by hosts that trust the script. */
 #define HOSC_FILE_LIBRARY(X) \
     X("read_file", lib_read_file, 1) X("write_file", lib_write_file, 2) \
-    X("file_exists", lib_file_exists, 1) \
+    X("file_exists", lib_file_exists, 1)
+
+/* Network: registered only by hosts that grant network access. */
+#define HOSC_NETWORK_LIBRARY(X) \
     X("http.get", lib_http_get, 1) X("http.post", lib_http_post, 3)
 
 /* Provided by hosc_framework (framework/src/hosc_app.c). */
@@ -46,7 +49,7 @@ typedef struct HoscBuiltin {
 static inline const HoscBuiltin* hosc_builtins(size_t* count) {
 #define HOSC_ENTRY(name, fn, arity) {name, arity},
     static const HoscBuiltin table[] = {
-        HOSC_LIBRARY(HOSC_ENTRY) HOSC_FILE_LIBRARY(HOSC_ENTRY) HOSC_GUI_LIBRARY(HOSC_ENTRY)
+        HOSC_LIBRARY(HOSC_ENTRY) HOSC_FILE_LIBRARY(HOSC_ENTRY) HOSC_NETWORK_LIBRARY(HOSC_ENTRY) HOSC_GUI_LIBRARY(HOSC_ENTRY)
     };
 #undef HOSC_ENTRY
     *count = sizeof(table) / sizeof(table[0]);

@@ -339,7 +339,7 @@ A color is `[r, g, b]`, 0 to 255. These functions need `hosc_framework` built wi
 
 **Older command scripts** (`window(...)`, `text(...)`, `loop()`) still run as before. That interpreter has no variables, `if` or functions.
 
-File and network functions work under `hosc run` and `hosc_framework`. Other programs that embed the VM must enable them (`allow_files`).
+File and network functions are disabled by default. CLI users can enable them with `hosc run --allow-files` and `hosc run --allow-network`; embedders opt in through `HoscRuntimeOptions.allow_files` and `allow_network`.
 
 ## 18. Errors
 

@@ -28,13 +28,13 @@ flowchart LR
 
 | Module | Responsibility |
 | --- | --- |
-| `compiler/` | Diagnostics, arena allocation, lexer, parser, AST, semantic placeholders, IR placeholders, bytecode emitter, import resolver, compile pipeline. |
-| `vm/` | HBC loader, VM stack, call frames, dispatch loop, object/value model, native registry, GC scaffolding. |
+| `compiler/` | Active lexer/parser and compile pipeline, plus semantic checks; structured IR, emitter, import resolver, and compile-session files are placeholders or transitional code. |
+| `vm/` | HBC loader and verifier, VM stack, call frames, dispatch loop, object/value model, native registry, mark-sweep GC, and runtime budgets. |
 | `runtime/` | Bytecode file execution, runtime options, embedding API, platform-specific host code, executable stub. |
 | `cli/` | User-facing `hosc` command parser and command implementations. |
 | `framework/` | Standalone GUI/event runtime for demos and media examples. |
-| `lsp/` | TypeScript language server that shells out to `hosc.exe` for diagnostics and formatting. |
-| `vscode-extension/` | VS Code client, commands, status bar, debug helper, grammar, configuration. |
+| `lsp/` | Standalone Node Language Server Protocol process with compiler-backed diagnostics and core editor requests. |
+| `vscode-extension/` | VS Code extension with compiler-backed diagnostics, language features, commands, debug helper, grammar, and configuration. |
 | `tools/` | Bootstrap build, quality gate, helper IDE scripts, legacy tools. |
 | `tests/` | CTest targets and native regression tests. |
 
@@ -90,16 +90,10 @@ the script should be run with `framework/bin/hosc_framework.exe`.
 
 ## Editor Workflow
 
-```mermaid
-flowchart LR
-    VSCode["VS Code extension"] --> LSP["lsp server"]
-    LSP --> HoscExe["hosc.exe"]
-    HoscExe --> Diagnostics["diagnostics"]
-    HoscExe --> Formatter["formatter request"]
-```
-
-Current caveat: formatting depends on `hosc fmt`, which is a bootstrap stub.
-Diagnostics depend on parsing CLI diagnostic output.
+The standalone LSP invokes the compiler executable for diagnostics and
+implements completion, hover, definition, references, document symbols, and
+formatting. The VS Code extension also implements editor features directly.
+The CLI formatter has a CTest regression test.
 
 ## Generated and Local Artifacts
 
@@ -111,7 +105,6 @@ Common generated paths:
 - `tools/bin/`
 - `framework/bin/`
 - `framework/build/`
-- `lsp/out/`
 - `vscode-extension/out/`
 - `*.hbc` beside source files
 

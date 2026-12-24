@@ -9,6 +9,11 @@ add_test(
   COMMAND security_regression
 )
 
+add_executable(compiler_regression compiler_regression.c)
+target_link_libraries(compiler_regression PRIVATE hosc_compiler)
+add_test(NAME compiler_regression COMMAND compiler_regression)
+
+
 add_test(
   NAME hosc_version
   COMMAND hosc version

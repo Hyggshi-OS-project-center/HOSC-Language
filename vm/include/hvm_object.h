@@ -20,6 +20,7 @@ typedef enum HObjectKind {
 typedef struct HObject {
     HObjectKind kind;
     uint8_t marked;
+    size_t allocation_bytes; /* object plus its owned backing allocations */
     struct HObject* next;
 } HObject;
 
@@ -51,10 +52,11 @@ typedef struct HArrayObject {
 struct HVM;
 
 HArrayObject* hvm_array_new(struct HVM* vm);
-bool hvm_array_push(HArrayObject* array, const struct HValue* value);
+bool hvm_array_push(struct HVM* vm, HArrayObject* array, const struct HValue* value);
 HArrayObject* hvm_map_new(struct HVM* vm);
 struct HValue* hvm_map_get(const HArrayObject* map, const HStringObject* key);
-bool hvm_map_put(HArrayObject* map, const struct HValue* key, const struct HValue* value);
+bool hvm_map_put(struct HVM* vm, HArrayObject* map, const struct HValue* key, const struct HValue* value);
+bool hvm_resize_object_charge(struct HVM* vm, HObject* object, size_t new_size);
 bool hvm_map_remove(HArrayObject* map, const HStringObject* key);
 void* hvm_allocate_object(struct HVM* vm, size_t size, HObjectKind kind);
 void hvm_free_object(HObject* object);

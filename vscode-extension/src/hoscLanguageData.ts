@@ -6,11 +6,11 @@
  * `docs/HOSC_SYNTAX_REFERENCE.md` / `docs/api.md` (v2.0, 2026-07-31),
  * which was rewritten against the actual lexer/parser source. In
  * particular:
- *   - There are exactly 22 keywords. No `struct`, no `interface`, no
- *     `function`, no `println`, no compound assignment, no `null`.
- *   - There is no fixed "built-in function" list like `sleep`/`len`/
- *     `input`/`typeof`/`exit`/`random` — those do not exist in this
- *     grammar. The only documented working dotted-call is `audio.play`.
+ *   - The active lexer defines 22 language keywords. There is no `struct`,
+ *     `interface`, `function`, `println`, or `null`; compound assignments
+ *     are supported by the parser.
+ *   - The compiler has ordinary and dotted-call built-ins. The dotted-call
+ *     list below includes audio, JSON, and HTTP functions.
  *   - `window`/`text` are statement keywords, but using them anywhere in
  *     a file makes `hosc_compile_memory()` reject it with H003 before
  *     parsing even starts (they're for the separate GUI framework runner).
@@ -50,10 +50,8 @@ export const KEYWORDS: HoscSymbolDoc[] = [
     { name: 'false', kind: 'keyword', detail: 'boolean literal', documentation: 'The boolean literal false.' },
 ];
 
-// The only dotted-call built-in documented as actually working through the
-// normal compile pipeline (it parses as a plain identifier + call, not a
-// keyword). `window(...)`/`text(...)` are NOT here — see the KEYWORDS
-// entries above, since they take the framework-rejection path instead.
+// Dotted calls parse as ordinary identifier calls. HTTP calls require host
+// opt-in at runtime; `window(...)`/`text(...)` remain framework statements.
 export const DOTTED_CALLS: HoscSymbolDoc[] = [
     {
         name: 'audio.play',
@@ -61,6 +59,34 @@ export const DOTTED_CALLS: HoscSymbolDoc[] = [
         detail: 'audio.play("file.mp3")  or  audio.play({ file: "...", loop: true })',
         documentation: 'Plays an audio file. `audio` is an ordinary identifier (not a keyword), so this is a regular dotted function call, not framework-rejected like `window`/`text`.',
         snippet: 'audio.play(${1:"file.mp3"})',
+    },
+    {
+        name: 'json.parse',
+        kind: 'dotted-call',
+        detail: 'json.parse(text)',
+        documentation: 'Parse JSON text into HOSC arrays, maps, strings, numbers, booleans, and nil.',
+        snippet: 'json.parse(${1:text})',
+    },
+    {
+        name: 'json.stringify',
+        kind: 'dotted-call',
+        detail: 'json.stringify(value)',
+        documentation: 'Encode a HOSC value as JSON text.',
+        snippet: 'json.stringify(${1:value})',
+    },
+    {
+        name: 'http.get',
+        kind: 'dotted-call',
+        detail: 'http.get(url)',
+        documentation: 'Send an HTTP GET request. The host must enable network access (`hosc run --allow-network` or `HoscRuntimeOptions.allow_network`).',
+        snippet: 'http.get(${1:url})',
+    },
+    {
+        name: 'http.post',
+        kind: 'dotted-call',
+        detail: 'http.post(url, body, content_type)',
+        documentation: 'Send an HTTP POST request. The host must enable network access (`hosc run --allow-network` or `HoscRuntimeOptions.allow_network`).',
+        snippet: 'http.post(${1:url}, ${2:body}, ${3:"application/json"})',
     },
 ];
 

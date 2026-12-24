@@ -79,6 +79,85 @@ static int test_invalid_function_code_range(void) {
     return expect_true(rc != 0, "invalid function code range should be rejected");
 }
 
+static int test_instruction_budget_stops_infinite_loop(void) {
+    HVMConfig config = {true, false, 32, 4096};
+    HVM* vm;
+    uint8_t code[] = {OP_JUMP, 0, 0};
+    HBCString strings[] = {{4u, "main"}};
+    HBCFunction functions[] = {{0u, 0u, 1u, 1u, 0u, 0u, (uint32_t)sizeof(code)}};
+    HBytecode bc = make_base_bytecode(strings, functions, code, sizeof(code));
+    int rc;
+
+    vm = hvm_create(&config);
+    if (!vm) return expect_true(0, "VM should be created for instruction budget test");
+    rc = hvm_execute(vm, &bc);
+    if (rc == 0) return expect_true(0, "infinite loop must not return successfully");
+    rc = strcmp(hvm_last_error(vm), "instruction limit exceeded") == 0;
+    hvm_destroy(vm);
+    return expect_true(rc, "VM should stop at the configured instruction budget");
+}
+
+static int test_invalid_jump_target_is_rejected(void) {
+    HVM* vm;
+    uint8_t code[] = {OP_JUMP, 7, 0, OP_NIL, OP_RETURN};
+    HBCString strings[] = {{4u, "main"}};
+    HBCFunction functions[] = {{0u, 0u, 1u, 1u, 0u, 0u, (uint32_t)sizeof(code)}};
+    HBytecode bc = make_base_bytecode(strings, functions, code, sizeof(code));
+    int rc;
+
+    vm = hvm_create(NULL);
+    if (!vm) return expect_true(0, "VM should be created for jump validation test");
+    rc = hvm_execute(vm, &bc);
+    hvm_destroy(vm);
+    return expect_true(rc != 0, "out-of-range jump targets should be rejected before execution");
+}
+
+static int test_jump_into_operand_is_rejected(void) {
+    HVM* vm;
+    uint8_t code[] = {OP_JUMP, 1, 0, OP_NIL, OP_RETURN};
+    HBCString strings[] = {{4u, "main"}};
+    HBCFunction functions[] = {{0u, 0u, 1u, 1u, 0u, 0u, (uint32_t)sizeof(code)}};
+    HBytecode bc = make_base_bytecode(strings, functions, code, sizeof(code));
+    int rc;
+
+    vm = hvm_create(NULL);
+    if (!vm) return expect_true(0, "VM should be created for instruction boundary test");
+    rc = hvm_execute(vm, &bc);
+    hvm_destroy(vm);
+    return expect_true(rc != 0, "jump targets must land on instruction boundaries");
+}
+
+static int test_heap_limit_stops_object_growth(void) {
+    HVMConfig config = {true, false, 1000, 4096};
+    HVM* vm = hvm_create(&config);
+    size_t count = 0;
+    int ok;
+
+    if (!vm) return expect_true(0, "VM should be created for heap limit test");
+    while (count < HVM_STACK_MAX) {
+        HStringObject* value = hvm_string_new(vm, "rooted", 6);
+        if (!value) break;
+        vm->stack[count++] = hvm_value_object((HObject*)value);
+        vm->stack_top = vm->stack + count;
+    }
+    ok = count > 0 && count < HVM_STACK_MAX &&
+         strcmp(hvm_last_error(vm), "VM heap limit exceeded") == 0;
+    hvm_destroy(vm);
+    return expect_true(ok, "VM should reject heap object growth beyond its configured limit");
+}
+
+static int test_network_natives_require_explicit_opt_in(void) {
+    HVM* vm = hvm_create(NULL);
+    int ok;
+    if (!vm) return expect_true(0, "VM should be created for network permission test");
+    ok = hvm_lookup_native(vm, "http.get") == NULL && hvm_lookup_native(vm, "read_file") == NULL;
+    hvm_register_network_natives(vm);
+    hvm_register_file_natives(vm);
+    ok = ok && hvm_lookup_native(vm, "http.get") != NULL && hvm_lookup_native(vm, "read_file") != NULL;
+    hvm_destroy(vm);
+    return expect_true(ok, "filesystem and HTTP natives should be unavailable until the host opts in");
+}
+
 static int test_stack_overflow_is_reported(void) {
     HVM* vm;
     int rc;
@@ -196,12 +275,44 @@ static int test_gc_preserves_roots_and_reclaims_garbage(void) {
     vm->stack[0] = hvm_value_object((HObject*)rooted);
     vm->stack_top = vm->stack + 1;
     hvm_collect_garbage(vm);
-    ok = vm->objects_head != NULL && vm->bytes_allocated == baseline + sizeof(HStringObject);
+    ok = vm->objects_head != NULL &&
+         vm->bytes_allocated == baseline + sizeof(HStringObject) + sizeof("root");
     vm->stack_top = vm->stack;
     hvm_collect_garbage(vm);
     ok = ok && vm->bytes_allocated == baseline;
     hvm_destroy(vm);
     return expect_true(ok, "GC should retain stack roots and reclaim unreachable objects");
+}
+
+static int test_gc_accounts_array_backing_storage(void) {
+    HVM* vm = hvm_create(NULL);
+    HArrayObject* array;
+    HValue value = hvm_value_int(7);
+    size_t baseline;
+    size_t retained;
+    int ok;
+    size_t i;
+
+    if (!vm) return expect_true(0, "VM should be created for array GC test");
+    baseline = vm->bytes_allocated;
+    array = hvm_array_new(vm);
+    if (!array) { hvm_destroy(vm); return expect_true(0, "array should be allocated"); }
+    vm->stack[0] = hvm_value_object((HObject*)array);
+    vm->stack_top = vm->stack + 1;
+    for (i = 0; i < 20; ++i) {
+        if (!hvm_array_push(vm, array, &value)) {
+            hvm_destroy(vm);
+            return expect_true(0, "array backing storage should grow under the default heap budget");
+        }
+    }
+    retained = vm->bytes_allocated;
+    hvm_collect_garbage(vm);
+    ok = retained > baseline + sizeof(HArrayObject) && vm->bytes_allocated == retained;
+    vm->stack_top = vm->stack;
+    hvm_collect_garbage(vm);
+    ok = ok && vm->bytes_allocated == baseline;
+    hvm_destroy(vm);
+    return expect_true(ok, "GC should account for and release array backing storage");
 }
 
 static int test_compiler_memory_length_and_lexer_diagnostic(void) {
@@ -262,10 +373,16 @@ int main(void) {
     int failures = 0;
     failures += test_valid_nil_return();
     failures += test_invalid_function_code_range();
+    failures += test_instruction_budget_stops_infinite_loop();
+    failures += test_invalid_jump_target_is_rejected();
+    failures += test_jump_into_operand_is_rejected();
+    failures += test_heap_limit_stops_object_growth();
+    failures += test_network_natives_require_explicit_opt_in();
     failures += test_stack_overflow_is_reported();
     failures += test_loader_rejects_truncated_string();
     failures += test_parser_depth_limit();
     failures += test_gc_preserves_roots_and_reclaims_garbage();
+    failures += test_gc_accounts_array_backing_storage();
     failures += test_compiler_memory_length_and_lexer_diagnostic();
     failures += test_browser_native_is_part_of_hosc_language();
     failures += test_import_resolution_and_duplicate_imports();

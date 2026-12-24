@@ -153,6 +153,43 @@ class HoscDefinitionProvider implements vscode.DefinitionProvider {
     }
 }
 
+class HoscReferenceProvider implements vscode.ReferenceProvider {
+    async provideReferences(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        context: vscode.ReferenceContext,
+        token: vscode.CancellationToken
+    ): Promise<vscode.Location[]> {
+        const wordRange = document.getWordRangeAtPosition(position, /[a-zA-Z_][a-zA-Z0-9_]*/);
+        if (!wordRange) return [];
+        const word = document.getText(wordRange);
+        const files = await vscode.workspace.findFiles('**/*.hosc', '**/node_modules/**', 500);
+        const locations: vscode.Location[] = [];
+        const pattern = new RegExp(`\\b${escapeRegExp(word)}\\b`, 'g');
+
+        for (const uri of files) {
+            if (token.isCancellationRequested) break;
+            let text: string;
+            try {
+                text = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
+            } catch {
+                continue;
+            }
+            const target = uri.toString() === document.uri.toString() ? document : await vscode.workspace.openTextDocument(uri);
+            let match: RegExpExecArray | null;
+            pattern.lastIndex = 0;
+            while ((match = pattern.exec(text)) !== null) {
+                const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
+                const prefix = text.slice(lineStart, match.index);
+                if (!context.includeDeclaration && /\bfunc\s*$/.test(prefix)) continue;
+                const start = target.positionAt(match.index);
+                locations.push(new vscode.Location(uri, new vscode.Range(start, target.positionAt(match.index + word.length))));
+            }
+        }
+        return locations;
+    }
+}
+
 function escapeRegExp(s: string): string {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -385,6 +422,7 @@ export function registerLanguageFeatures(context: vscode.ExtensionContext): void
         vscode.languages.registerCompletionItemProvider(HOSC_SELECTOR, new HoscCompletionProvider()),
         vscode.languages.registerHoverProvider(HOSC_SELECTOR, new HoscHoverProvider()),
         vscode.languages.registerDefinitionProvider(HOSC_SELECTOR, new HoscDefinitionProvider()),
+        vscode.languages.registerReferenceProvider(HOSC_SELECTOR, new HoscReferenceProvider()),
         vscode.languages.registerDocumentSymbolProvider(HOSC_SELECTOR, new HoscDocumentSymbolProvider()),
         vscode.languages.registerDocumentSemanticTokensProvider(HOSC_SELECTOR, new HoscSemanticTokensProvider(), legend),
         vscode.languages.registerDocumentFormattingEditProvider(HOSC_SELECTOR, new HoscFormattingProvider())

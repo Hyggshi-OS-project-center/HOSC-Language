@@ -4,18 +4,13 @@ add_library(hosc_compiler STATIC
   src/ast_utils.c
   src/lexer.c
   src/parser.c
-  src/lexer/lexer.c
-  src/parser/parser.c
-  src/ast/ast_nodes.c
   src/sema/symbol_table.c
   src/sema/type_checker.c
-  src/ir/lowered_ir.c
-  src/codegen/constant_pool.c
-  src/codegen/bytecode_emitter.c
-  src/module/import_resolver.c
-  src/frontend/compile_session.c
   src/frontend/pipeline.c
 )
+
+# The structured frontend directories contain design placeholders. The active
+# implementation is the root lexer/parser plus the compile pipeline above.
 
 target_include_directories(hosc_compiler
   PUBLIC

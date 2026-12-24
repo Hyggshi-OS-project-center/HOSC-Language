@@ -78,7 +78,7 @@ static bool set(HVM* vm, HArrayObject* map, const char* key, HValue value) {
     *vm->stack_top++ = value; /* keep it alive while the key is allocated */
     name = hvm_string_new(vm, key, (uint32_t)strlen(key));
     if (name) name_value = hvm_value_object((HObject*)name);
-    ok = name && hvm_map_put(map, &name_value, &value);
+    ok = name && hvm_map_put(vm, map, &name_value, &value);
     --vm->stack_top;
     return ok;
 }

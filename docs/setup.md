@@ -11,7 +11,7 @@ The checked-in scripts and framework backend are Windows-first.
 | PowerShell 5.1+ | `tools/build.ps1`, `framework/build.ps1`, quality gate | Run from the repository root unless noted otherwise. |
 | MinGW GCC | Native compiler, VM, runtime, CLI, framework | `gcc` and `ar` must be available on `PATH`. |
 | CMake 3.20+ | Top-level CMake build | Builds `compiler`, `vm`, `runtime`, `cli`, and `tests`. |
-| Node.js 20+ | `lsp/`, `vscode-extension/` | Required only for editor tooling. |
+| Node.js 20+ | `vscode-extension/` | Required only to build editor tooling. |
 | VS Code 1.85+ | `vscode-extension/` | Required only to run or package the extension. |
 
 No Python virtual environment is required for the core build. Python helper
@@ -54,14 +54,8 @@ Framework assets used by examples are stored in `framework/examples/asset/`.
 
 ## Editor Tooling Setup
 
-Build the language server:
-
-```powershell
-Push-Location lsp
-npm install
-npm run build
-Pop-Location
-```
+Run the standalone LSP with `npm start --prefix lsp`. Set `HOSC_EXECUTABLE`
+if `hosc` is not on `PATH`.
 
 Build the VS Code extension:
 

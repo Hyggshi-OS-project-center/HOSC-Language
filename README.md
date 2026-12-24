@@ -7,8 +7,9 @@
 
 HOSC is a bootstrap-stage programming language toolchain written in C. The
 repository currently contains a compiler frontend, HVM bytecode virtual machine,
-runtime host, command-line tool, Win32-oriented GUI framework experiments, an
-LSP server, and a VS Code extension.
+runtime host, command-line tool, Win32-oriented GUI framework experiments, and
+a standalone LSP server and a VS Code extension. The optional CEF browser
+source is not present in this checkout.
 
 The implementation is in active transition. This README documents the behavior
 that is visible in the current source tree, CMake files, PowerShell build
@@ -20,20 +21,21 @@ scripts, and checked-in examples.
 | --- | --- |
 | Compiler | Parses HOSC source through the C frontend and emits `.hbc` bytecode. |
 | Imports | Resolves quoted imports and dotted module imports relative to the source file. |
-| HVM | Runs bytecode with call frames, stack values, constants, globals, native calls, and mark-sweep GC scaffolding. |
+| HVM | Runs bytecode with call frames, stack values, constants, globals, native calls, mark-sweep GC, and configurable execution budgets. |
 | Runtime | Provides `hosc_runtime_run_file`, `hosc_runtime_run_bytecode`, and embedding helpers. |
 | CLI | Supports `run`, `build`, `check`, `fmt`, `test`, and `version` commands. |
 | Framework | Separate GUI/event runtime for window, text, image, audio, message box, and event-loop demos. |
-| Browser | Optional CEF desktop browser driven by a HOSC entry script (`browser.open(url)`). |
-| Editor tooling | TypeScript LSP server plus VS Code language extension for `.hosc` files. |
+| Browser | CEF integration is referenced by CMake, but the `browser/` source is absent. |
+| Editor tooling | Standalone Node LSP with compiler-backed diagnostics and core editor requests; the VS Code extension also provides direct editor integrations. |
 | CI | Windows GitHub Actions workflow builds with MinGW and smoke-tests the CLI. |
 
 Known limits:
 
 - `hosc fmt` normalizes indentation to four spaces, trims trailing whitespace,
-  and writes UTF-8-friendly LF line endings. It preserves comments and string
-  contents.
+  and writes LF line endings. The CLI formatter has CTest regression coverage.
 - `hosc test` currently delegates users to CTest.
+- Filesystem and HTTP natives are disabled by default. CLI users can grant
+  access with `hosc run ... --allow-files --allow-network` as needed.
 - Imports are resolved relative to the importing file and flattened into one
   compilation unit; module visibility and package isolation are not implemented.
 - The framework runtime still has a separate script parser and execution path;
@@ -90,6 +92,7 @@ Run the current CLI:
 ./build/cmake/bin/hosc build path/to/program.hosc -o build/program.hbc
 ./build/cmake/bin/hosc run path/to/program.hosc
 ./build/cmake/bin/hosc run path/to/program.hosc --keep
+./build/cmake/bin/hosc run path/to/program.hosc --allow-files --allow-network
 ```
 
 Minimal HOSC source:
@@ -119,18 +122,18 @@ make -C framework -f Makefile.framework framework
 5. Build editor tooling:
 
 ```powershell
-Push-Location lsp
-npm install
-npm run build
-Pop-Location
-
 Push-Location vscode-extension
 npm install
 npm run build
 Pop-Location
 ```
 
+Run the standalone LSP with `npm start --prefix lsp`. Set `HOSC_EXECUTABLE`
+to the compiler path when `hosc` is not on `PATH`.
+
 More setup notes are available in [docs/setup.md](docs/setup.md).
+The implementation boundaries and remaining work are tracked in
+[docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Folder Structure
 
@@ -140,8 +143,8 @@ More setup notes are available in [docs/setup.md](docs/setup.md).
 |-- compiler/            Compiler API, diagnostics, lexer, parser, AST, IR, codegen
 |-- docs/                Project, language, architecture, and maintenance docs
 |-- framework/           Standalone Win32-oriented GUI/event framework runtime
+|-- lsp/                 Standalone HOSC Language Server Protocol server
 |-- import_test/         Local import and media test assets
-|-- lsp/                 TypeScript Language Server Protocol implementation
 |-- runtime/             Runtime host, bytecode runner, embedding API, platform code
 |-- tests/               CTest targets and native regression tests
 |-- tools/               Bootstrap build scripts, quality gate, helper tools

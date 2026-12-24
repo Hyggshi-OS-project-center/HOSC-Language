@@ -31,16 +31,24 @@ static uint32_t hvm_hash_string(const char* chars, uint32_t length) {
 
 HStringObject* hvm_string_new(HVM* vm, const char* chars, uint32_t length) {
     HStringObject* string_object;
+    size_t allocation_size;
+
+    if (!vm || !chars || length == UINT32_MAX ||
+        (size_t)length + 1 > (size_t)-1 - sizeof(HStringObject)) return NULL;
 
     string_object = (HStringObject*)hvm_allocate_object(vm, sizeof(HStringObject), HOBJ_STRING);
     if (!string_object) {
         return NULL;
     }
 
+    allocation_size = sizeof(HStringObject) + (size_t)length + 1;
+    if (!hvm_resize_object_charge(vm, (HObject*)string_object, allocation_size)) return NULL;
+
     string_object->length = length;
     string_object->chars = hvm_strdup_len(chars, length);
     string_object->hash = hvm_hash_string(chars, length);
     if (!string_object->chars) {
+        (void)hvm_resize_object_charge(vm, (HObject*)string_object, sizeof(HStringObject));
         return NULL;
     }
 
@@ -51,14 +59,19 @@ HNativeObject* hvm_native_new(HVM* vm, const char* name, int arity, HNativeFn fn
     HNativeObject* native_object;
     size_t name_len;
 
+    if (!vm || !name) return NULL;
+    name_len = strlen(name);
+    if (name_len > UINT32_MAX || name_len > (size_t)-1 - sizeof(HNativeObject) - 1) return NULL;
     native_object = (HNativeObject*)hvm_allocate_object(vm, sizeof(HNativeObject), HOBJ_NATIVE);
     if (!native_object) {
         return NULL;
     }
 
-    name_len = strlen(name);
+    if (!hvm_resize_object_charge(vm, (HObject*)native_object,
+        sizeof(HNativeObject) + name_len + 1)) return NULL;
     native_object->name = hvm_strdup_len(name, (uint32_t)name_len);
     if (!native_object->name) {
+        (void)hvm_resize_object_charge(vm, (HObject*)native_object, sizeof(HNativeObject));
         return NULL;
     }
     native_object->arity = arity;

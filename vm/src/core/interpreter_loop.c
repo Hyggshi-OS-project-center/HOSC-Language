@@ -192,6 +192,11 @@ static int hvm_run_until_error(HVM* vm) {
 
         while (frame->ip < code_end) {
             if (vm->switch_requested) return 2;
+            if (vm->instructions_executed >= vm->config.max_instructions_per_run) {
+                hvm_set_error(vm, "instruction limit exceeded");
+                return 1;
+            }
+            ++vm->instructions_executed;
             HOpcode opcode = (HOpcode)(*frame->ip++);
             uint16_t operand;
             HValue value;
@@ -419,7 +424,7 @@ static int hvm_run_until_error(HVM* vm) {
                     array = (HArrayObject*)target.as.object;
                     is_map = target.as.object->kind == HOBJ_MAP;
                     if (opcode == OP_APPEND) {
-                        if (is_map || !hvm_array_push(array, &item)) { hvm_set_error(vm, "cannot append"); return 1; }
+                        if (is_map || !hvm_array_push(vm, array, &item)) { hvm_set_error(vm, "cannot append"); return 1; }
                         if (!hvm_push(vm, target)) return 1;
                         break;
                     }
@@ -432,7 +437,7 @@ static int hvm_run_until_error(HVM* vm) {
                         }
                         key = (const HStringObject*)index.as.object;
                         if (opcode != OP_GET_INDEX) {
-                            if (!hvm_map_put(array, &index, &item)) { hvm_set_error(vm, "out of memory"); return 1; }
+                            if (!hvm_map_put(vm, array, &index, &item)) { hvm_set_error(vm, "out of memory"); return 1; }
                             if (opcode == OP_MAP_PUT && !hvm_push(vm, target)) return 1;
                             break;
                         }

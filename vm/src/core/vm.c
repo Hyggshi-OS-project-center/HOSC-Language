@@ -25,6 +25,7 @@ static bool hvm_opcode_has_u16_operand(HOpcode opcode) {
 static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFunction* function) {
     const uint8_t* cursor;
     const uint8_t* end;
+    uint8_t* boundaries;
 
     if (function->code_size == 0) {
         hvm_set_error(vm, "function code is empty");
@@ -36,20 +37,48 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
         return false;
     }
 
+    boundaries = (uint8_t*)calloc(function->code_size, sizeof(uint8_t));
+    if (!boundaries) {
+        hvm_set_error(vm, "failed to allocate bytecode verifier state");
+        return false;
+    }
     cursor = bc->code + function->code_offset;
     end = cursor + function->code_size;
+
+    /* Mark every instruction boundary before validating control-flow targets. */
+    while (cursor < end) {
+        HOpcode opcode = (HOpcode)(*cursor++);
+        boundaries[(size_t)(cursor - 1 - (bc->code + function->code_offset))] = 1;
+        if (opcode > OP_SPAWN) {
+            free(boundaries);
+            hvm_set_error(vm, "invalid opcode in bytecode");
+            return false;
+        }
+        if (hvm_opcode_has_u16_operand(opcode)) {
+            if ((size_t)(end - cursor) < 2) {
+                free(boundaries);
+                hvm_set_error(vm, "truncated bytecode operand");
+                return false;
+            }
+            cursor += 2;
+        }
+    }
+
+    cursor = bc->code + function->code_offset;
 
     while (cursor < end) {
         HOpcode opcode = (HOpcode)(*cursor++);
         uint16_t operand = 0;
 
         if (opcode > OP_SPAWN) {
+            free(boundaries);
             hvm_set_error(vm, "invalid opcode in bytecode");
             return false;
         }
 
         if (hvm_opcode_has_u16_operand(opcode)) {
             if ((size_t)(end - cursor) < 2) {
+                free(boundaries);
                 hvm_set_error(vm, "truncated bytecode operand");
                 return false;
             }
@@ -59,13 +88,18 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
 
         switch (opcode) {
             case OP_TRY:
-                if (operand >= function->code_size) {
-                    hvm_set_error(vm, "handler target out of range");
+            case OP_JUMP:
+            case OP_JUMP_IF_FALSE:
+            case OP_LOOP:
+                if (operand >= function->code_size || !boundaries[operand]) {
+                    free(boundaries);
+                    hvm_set_error(vm, opcode == OP_TRY ? "handler target out of range" : "jump target out of range");
                     return false;
                 }
                 break;
             case OP_CONSTANT:
                 if (operand >= bc->constant_count) {
+                    free(boundaries);
                     hvm_set_error(vm, "constant index out of range");
                     return false;
                 }
@@ -73,6 +107,7 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
             case OP_GET_LOCAL:
             case OP_SET_LOCAL:
                 if (operand >= function->local_count) {
+                    free(boundaries);
                     hvm_set_error(vm, "local index out of range");
                     return false;
                 }
@@ -81,6 +116,7 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
             case OP_DEFINE_GLOBAL:
             case OP_SET_GLOBAL:
                 if (operand >= bc->global_count) {
+                    free(boundaries);
                     hvm_set_error(vm, "global index out of range");
                     return false;
                 }
@@ -90,10 +126,11 @@ static bool hvm_validate_function_code(HVM* vm, const HBytecode* bc, const HBCFu
         }
     }
 
+    free(boundaries);
     return true;
 }
 
-static bool hvm_validate_bytecode_module(HVM* vm, const HBytecode* bc) {
+bool hvm_validate_bytecode(HVM* vm, const HBytecode* bc) {
     size_t i;
 
     if (!bc || bc->function_count == 0 || bc->entry_function_index >= bc->function_count) {
@@ -178,6 +215,8 @@ HVM* hvm_create(const HVMConfig* config) {
         vm->config.enable_gc = true;
         vm->config.enable_trace = false;
     }
+    if (vm->config.max_instructions_per_run == 0) vm->config.max_instructions_per_run = HVM_DEFAULT_INSTRUCTION_LIMIT;
+    if (vm->config.max_heap_bytes == 0) vm->config.max_heap_bytes = HVM_DEFAULT_HEAP_LIMIT;
     vm->last_error[0] = '\0';
     hvm_register_builtin_natives(vm);
     return vm;
@@ -194,7 +233,7 @@ void hvm_destroy(HVM* vm) {
 }
 
 bool hvm_load_bytecode(HVM* vm, const HBytecode* bc) {
-    if (!vm || !hvm_validate_bytecode_module(vm, bc)) {
+    if (!vm || !hvm_validate_bytecode(vm, bc)) {
         return false;
     }
     vm->loaded_bc = bc;
@@ -202,8 +241,11 @@ bool hvm_load_bytecode(HVM* vm, const HBytecode* bc) {
 }
 
 int hvm_execute_entry(HVM* vm) {
+    if (!vm || !vm->loaded_bc) return 1;
     vm->stack_top = vm->stack;
     vm->frame_count = 0;
+    vm->instructions_executed = 0;
+    vm->last_error[0] = '\0';
     if (!hvm_push_frame(vm, vm->loaded_bc->entry_function_index, 0, vm->stack)) {
         return 1;
     }

@@ -198,7 +198,7 @@ int hosc_app_run(const char* path, const char* base_dir) {
     };
 #undef GUI_ENTRY
     HoscCompileResult result = hosc_compile_file(path, NULL);
-    HVMConfig config = { true, false };
+    HVMConfig config = { true, false, 0, 0 };
     HVM* vm;
     size_t i;
     int code = 1;

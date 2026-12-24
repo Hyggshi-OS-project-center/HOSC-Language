@@ -48,13 +48,7 @@ static void hvm_sweep(HVM* vm) {
             hvm_free_object(current);
         } else {
             current->marked = 0;
-            switch (current->kind) {
-                case HOBJ_STRING: live_bytes += sizeof(HStringObject); break;
-                case HOBJ_NATIVE: live_bytes += sizeof(HNativeObject); break;
-                case HOBJ_MAP:
-                case HOBJ_ARRAY: live_bytes += sizeof(HArrayObject); break;
-                default: break;
-            }
+            live_bytes += current->allocation_bytes;
             object = &current->next;
         }
     }

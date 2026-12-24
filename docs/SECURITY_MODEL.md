@@ -32,8 +32,22 @@ This document outlines the security controls active in the **HOSC Virtual Machin
   - `HBC_MAX_CODE_SIZE` (64 MiB)
 - All section size allocations verify `count * sizeof(...)` against integer overflow (`hvm_checked_section_size`).
 - File offset bounds are verified against remaining file size (`hvm_file_has_remaining`) before every read.
+- HVM bytecode verification checks opcode operands, table indices, local/global indices, and branch targets before execution.
 
-### 4. Dead Code & Confusion Hazard Policy
+### 4. VM Runtime Budgets
+
+- Every VM execution is limited to 10,000,000 instructions by default. Embedders
+  can set `HVMConfig.max_instructions_per_run` to a different nonzero budget.
+- VM-owned heap allocations are limited to 64 MiB by default. This accounts for
+  object headers, string contents, array storage, and map indexes. Embedders
+  can set `HVMConfig.max_heap_bytes` to a different nonzero limit.
+- These budgets constrain HVM execution and allocations. They do not sandbox
+  native functions, OS processes, or network access.
+- Filesystem and HTTP natives are not registered by default. Hosts using
+  `hosc_runtime_run_bytecode` must set `HoscRuntimeOptions.allow_files` or
+  `allow_network`, or explicitly register the corresponding native group.
+
+### 5. Dead Code & Confusion Hazard Policy
 
 - Unbuilt runtime files (`runtime/src/hvm_*.c`, `bytecode_io.c`, `executor.c`, etc.) from the legacy HBC1 VM were deleted to prevent security regression or reintroduction of unmaintained execution paths.
 - Unbuilt standalone compiler implementations (`hosc_compiler.c`) were moved out of `compiler/src/` to `legacy/standalone-compiler/`.
@@ -57,11 +71,11 @@ HVM *vm = hvm_create_with_capabilities(&caps);
 
 | Capability        | Planned Default | Current Status |
 |-------------------|-----------------|----------------|
-| Filesystem read   | ❌ DENY         | ⏳ Roadmap      |
-| Filesystem write  | ❌ DENY         | ⏳ Roadmap      |
+| Filesystem read   | ❌ DENY         | ✅ `allow_files` opt-in, no path allowlist |
+| Filesystem write  | ❌ DENY         | ✅ `allow_files` opt-in, no path allowlist |
 | Shell execution   | ❌ DENY         | ⏳ Roadmap      |
 | Process spawn     | ❌ DENY         | ⏳ Roadmap      |
-| Network I/O       | ❌ DENY         | ⏳ Roadmap      |
+| Network I/O       | ❌ DENY         | ✅ `allow_network` opt-in, no host allowlist |
 
 ### 2. Further Enhancements
 

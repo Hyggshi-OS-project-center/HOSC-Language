@@ -29,7 +29,7 @@ Top-level CMake builds these targets:
 - `hosc` executable from `cli/`
 - `hvm_host` executable from `runtime/src/entry/main_host.c`
 
-`tests/` is only added when `HOSC_BUILD_TESTS=ON`, but the current `tests/` directory contains only `tests/CMakeLists.txt`.
+`tests/` is added when `HOSC_BUILD_TESTS=ON` and currently registers seven CTest cases, including lexer/parser/semantic, bytecode/GC/import, CLI, formatter, and language-feature regressions.
 
 ## Bootstrap Build Script
 
@@ -56,7 +56,7 @@ The CLI entry point is `cli/hosc/src/main.c`.
 
 Supported commands:
 
-- `hosc run <file.hosc> [-o out.hbc] [--keep]`
+- `hosc run <file.hosc> [-o out.hbc] [--keep] [--allow-files] [--allow-network]`
 - `hosc build <file.hosc>`
 - `hosc check <file.hosc>`
 - `hosc fmt <file.hosc>`
@@ -69,20 +69,23 @@ Observed behavior from the checked-in bootstrap binary:
 - `hosc check <file>` works for supported bootstrap input
 - `hosc build <file>` writes `<file>.hbc`
 - `hosc run <file>` compiles in memory and executes on HVM
-- `hosc fmt <file>` normalizes indentation, trailing whitespace, and line endings
+- `hosc fmt <file>` normalizes indentation, trailing whitespace, and line endings; formatter behavior has a CTest regression
 - `hosc test` is a stub and currently tells the user to use CTest
-- `hosc --version` is not supported by the current `main.c`
-- `hosc build -o ...` is not supported by the current `main.c`
+- `hosc --version` is supported
+- `hosc build <file> -o <path>` writes bytecode to the requested path
 
 ## Compiler Reality
 
 The public compiler API is exposed through `compiler/include/hosc_compiler_api.h`.
 
-The current bootstrap implementation in `compiler/src/frontend/pipeline.c` is intentionally narrow:
-
-- it expects source containing `func main`
-- it extracts the first `print("...")` string literal
-- it emits a tiny bytecode program that loads the builtin `print`, pushes the literal, calls it, pops, and returns
+The active CMake compiler path uses `compiler/src/parser.c` for parsing and
+`compiler/src/frontend/pipeline.c` for import expansion, semantic checking,
+and bytecode generation. It supports functions, control flow, collections,
+exceptions, tasks, and standard built-ins. The similarly named structured
+frontend files under `compiler/src/parser/`, `compiler/src/ir/`,
+`compiler/src/codegen/`, `compiler/src/module/`, and
+`compiler/src/frontend/compile_session.c` remain placeholders or transitional
+files and are not the active implementation.
 
 Current bootstrap diagnostics include:
 
@@ -154,7 +157,8 @@ This path initializes the separate framework runtime and opens a Win32 window wh
 
 ## Framework Boundary
 
-`framework/` is not compiled by the top-level CMake file.
+`framework/` is built by the top-level CMake file as a separate executable and
+can also be built through its standalone makefile/script.
 
 It has its own:
 
@@ -180,14 +184,14 @@ The bootstrap compiler explicitly detects these markers and redirects the user t
 
 The repository also contains:
 
-- `lsp/`: a TypeScript language server
-- `vscode-extension/`: a VS Code client for that language server
+- `lsp/`: standalone Node LSP server source
+- `vscode-extension/`: a VS Code extension with editor integrations implemented in the extension source
 - `tools/hosc_ide.py`: a PyQt5 mini IDE
 
 Current caveats derived from source:
 
-- the LSP formatter shells out to `hosc fmt`, but `hosc fmt` is currently a stub
-- the LSP diagnostics parser expects `file:line:col:` style output, which is now produced by the CLI diagnostic renderer (`file:line:col: error CODE:`)
+- `vscode-extension/` contains direct TypeScript editor integrations and can invoke `hosc check` for diagnostics
+- `hosc fmt` is implemented in the CLI and covered by a formatter regression test
 
 - `tools/hosc_ide.py` still references older example locations such as `examples/level_a`
 

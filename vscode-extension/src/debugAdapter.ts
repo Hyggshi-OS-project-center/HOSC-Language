@@ -2,7 +2,6 @@ import {
     LoggingDebugSession,
     InitializedEvent,
     TerminatedEvent,
-    StoppedEvent,
     OutputEvent,
     Thread,
     StackFrame,
@@ -49,7 +48,6 @@ export class HOSCDebugSession extends LoggingDebugSession {
     private breakpointsByFile: Map<string, DebugProtocol.Breakpoint[]> = new Map();
     private isRunning = false;
     private programPath: string = '';
-    private stopOnEntry: boolean = false;
     private variableHandles = new Handles<string>();
     private hoscExecutable: string = '';
     private frameworkExecutable: string = '';
@@ -85,7 +83,6 @@ export class HOSCDebugSession extends LoggingDebugSession {
         args: LaunchRequestArguments
     ): void {
         this.programPath = args.program;
-        this.stopOnEntry = args.stopOnEntry || false;
         this.workingDir = args.cwd || path.dirname(this.programPath);
 
         const root = args.workspaceRoot || this.workingDir;
@@ -126,15 +123,14 @@ export class HOSCDebugSession extends LoggingDebugSession {
         const clientLines = args.lines || [];
 
         const actualBreakpoints: DebugProtocol.Breakpoint[] = clientLines.map((line: number) => {
-            const bp = new Breakpoint(true, line) as DebugProtocol.Breakpoint;
+            const bp = new Breakpoint(false, line) as DebugProtocol.Breakpoint;
             return bp;
         });
 
         this.breakpointsByFile.set(filePath, actualBreakpoints);
 
-        const verifiedCount = actualBreakpoints.filter(bp => bp.verified).length;
         this.sendEvent(new OutputEvent(
-            colorize(`● ${verifiedCount}/${actualBreakpoints.length} breakpoint(s) set in ${path.basename(filePath)}\n`, Color.yellow),
+            colorize(`Breakpoints are not supported in ${path.basename(filePath)}\n`, Color.yellow),
             'console'
         ));
 
@@ -249,17 +245,6 @@ export class HOSCDebugSession extends LoggingDebugSession {
 
     private runProgram(): void {
         this.isRunning = true;
-
-        if (this.stopOnEntry) {
-            this.sendEvent(new OutputEvent(
-                colorize('⏸ Stopped on entry\n', Color.yellow),
-                'console'
-            ));
-            this.sendEvent(new StoppedEvent('entry', HOSCDebugSession.THREAD_ID));
-            // Chờ configurationDone/continue trước khi thật sự spawn — với adapter tối giản này,
-            // ta spawn ngay để giữ hành vi đơn giản; nếu cần dừng thật ở entry, gate việc spawn
-            // trong continueRequest thay vì ở đây.
-        }
 
         // Let the compiler decide: H003 means this is a framework GUI script.
         execFile(this.hoscExecutable, ['check', this.programPath], { cwd: this.workingDir, timeout: 10000 },

@@ -53,6 +53,8 @@ int hosc_runtime_run_bytecode(const HBytecode* bc, const HoscRuntimeOptions* opt
 
     config.enable_gc = options ? options->enable_gc : true;
     config.enable_trace = options ? options->trace : false;
+    config.max_instructions_per_run = options ? options->max_instructions_per_run : 0;
+    config.max_heap_bytes = options ? options->max_heap_bytes : 0;
 
     vm = hvm_create(&config);
     if (!vm) {
@@ -61,6 +63,7 @@ int hosc_runtime_run_bytecode(const HBytecode* bc, const HoscRuntimeOptions* opt
     }
 
     if (options && options->allow_files) hvm_register_file_natives(vm);
+    if (options && options->allow_network) hvm_register_network_natives(vm);
 
     exit_code = hvm_execute(vm, bc);
     if (exit_code != 0) {

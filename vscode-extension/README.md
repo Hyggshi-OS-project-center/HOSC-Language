@@ -1,24 +1,24 @@
 # HOSC Language Debug Extension
 
-This extension provides debugging support for the HOSC programming language in Visual Studio Code.
+This extension provides editor integrations and a launch adapter for HOSC in Visual Studio Code. The adapter does not currently pause at breakpoints or expose live variables, so it is not a source-level debugger.
 
 ## Features
 
-### Debugging
-- Debug HOSC programs directly in VS Code
-- Set breakpoints in `.hosc` files
-- Step through code execution
-- Inspect variables and call stack
-- Support for launch configurations
+### Run integration
+- Launch HOSC programs from a VS Code debug configuration
+- Select the HOSC or framework executable
+- Show process output and errors in the Debug Console
+- Breakpoints, stepping, and variable inspection are not implemented by the current adapter
 
 ### Language support
-- 💡 **Auto-completion** for all 22 real keywords (`func`, `if`, `while`, `for`, `switch`, `print`, `prints`, ...) plus the one documented dotted-call built-in, `audio.play`
+- 💡 **Auto-completion** for HOSC keywords, user functions, and dotted calls including `audio.play`, `json.parse`, `json.stringify`, `http.get`, and `http.post`
 - 📝 **Hover documentation** for keywords — including the mutability rule (`var` is mutable, `let`/`const` are not — the reverse of JS) and the `prints[...]` raw-string construct
 - ⚠️ **Real diagnostics** — runs the actual `hosc check <file>` compiler and surfaces its real `H000`–`H900` output directly in the editor (see "Diagnostics setup" below). This extension does **not** guess at syntax errors client-side.
 - 🔧 **Go to Definition** for `func` (current file, plus other `.hosc` files in the workspace)
+- 🔎 **Find References** for identifier names across up to 500 workspace `.hosc` files
 - 📑 **Outline** listing `func` declarations (this grammar has no `struct`/`interface`)
 - 🎨 **Semantic highlighting** distinguishing function names from `var`-declared (mutable) names
-- 🛠️ **Formatter** (`Format Document`) — brace-based reindentation that leaves `prints[` raw-string/ASCII-art content completely untouched. This fills the gap while the real `hosc fmt` is a bootstrap stub.
+- 🛠️ **Formatter** (`Format Document`) — brace-based reindentation that leaves `prints[` raw-string/ASCII-art content completely untouched. The CLI also provides `hosc fmt` with CTest regression coverage.
 - ✨ **Snippets** — type `main` and press Tab to generate:
   ```hosc
   package main
@@ -38,7 +38,7 @@ Real diagnostics require a built `hosc` executable. The extension looks for it i
 
 If none of those resolve, diagnostics are simply disabled (check the **HOSC** output channel for a one-time note) rather than falling back to guessed errors.
 
-> **Why not a client-side linter?** An earlier version of this extension tried to emulate the compiler's `H104`/`H205` diagnostics with regexes and got both the meaning of those codes and basic grammar facts (optional semicolons, `prints[...]` syntax, paren-optional `if`/`while`) wrong — producing false-positive squiggles on valid code. Shelling out to the real compiler (the same approach the project's own `lsp/` already uses) avoids that class of bug entirely.
+> **Why not a client-side linter?** An earlier version of this extension tried to emulate compiler diagnostics with regexes and produced false-positive squiggles. Shelling out to the real compiler avoids that class of bug.
 
 ## Prerequisites
 

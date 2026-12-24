@@ -5,7 +5,7 @@
 
 #include "hosc_runtime_api.h"
 
-int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_bytecode) {
+int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_bytecode, int allow_files, int allow_network) {
     HoscCompileResult result;
     int exit_code;
     char* default_out = NULL;
@@ -39,8 +39,7 @@ int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_b
     }
 
     {
-        /* A script run from the command line may use files, like any other program. */
-        HoscRuntimeOptions options = {false, true, true};
+        HoscRuntimeOptions options = {false, true, allow_files != 0, allow_network != 0, 0, 0};
         exit_code = hosc_runtime_run_bytecode(result.bytecode, &options);
     }
 
@@ -50,5 +49,5 @@ int hosc_cli_command_run_ex(const char* path, const char* output_hbc, int keep_b
 }
 
 int hosc_cli_command_run(const char* path) {
-    return hosc_cli_command_run_ex(path, NULL, 0);
+    return hosc_cli_command_run_ex(path, NULL, 0, 0, 0);
 }

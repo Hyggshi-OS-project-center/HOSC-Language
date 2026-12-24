@@ -1,5 +1,9 @@
 # HOSC Bytecode
 
+The current on-disk format uses magic `HBC0`, version `0.1`, and native
+endianness/structure layout. It is a development format and is not guaranteed
+to be portable across architectures or compatible across releases.
+
 Bootstrap `.hbc` layout:
 
 1. `HBCFileHeader`
@@ -16,3 +20,8 @@ Current executable opcode slice:
 - `OP_CALL`
 - `OP_POP`
 - `OP_RETURN`
+
+The VM verifier checks function/code ranges, opcode values, operand lengths,
+constant/global/local indices, function arity/local bounds, and branch target
+ranges before execution. There is no cryptographic signature or trust
+verification for `.hbc` files.

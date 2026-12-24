@@ -7,4 +7,4 @@ The bootstrap compiler exposes the final public API shape now:
 - `hosc_write_bytecode_file`
 - `hosc_compile_result_free`
 
-`compiler/src/frontend/pipeline.c` currently implements a narrow bootstrap path while the structured lexer/parser/sema/IR files are staged for full Level A implementation.
+`compiler/src/parser.c` and `compiler/src/frontend/pipeline.c` provide the active parser and compiler pipeline. The files under `parser/`, `ir/`, `codegen/`, `module/`, and `frontend/compile_session.c` are transitional placeholders and are not yet wired as the structured frontend architecture.

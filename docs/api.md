@@ -14,7 +14,7 @@ Commands from `cli/hosc/src/main.c` and `cli/hosc/src/cli_output.c`:
 
 | Command | Status | Behavior |
 | --- | --- | --- |
-| `hosc run <file.hosc> [-o out.hbc] [--keep]` | Implemented | Compiles source and runs bytecode through the runtime. `-o` writes bytecode to a chosen file. `--keep` writes `<source>.hbc`. |
+| `hosc run <file.hosc> [-o out.hbc] [--keep] [--allow-files] [--allow-network]` | Implemented | Compiles source and runs bytecode through the runtime. `-o` writes bytecode to a chosen file. `--keep` writes `<source>.hbc`. Filesystem and HTTP natives require their matching opt-in flags. |
 | `hosc build <file.hosc>` | Implemented | Compiles source and writes `<source>.hbc`. |
 | `hosc check <file.hosc>` | Implemented | Runs compilation in check-only mode and prints diagnostics on failure. |
 | `hosc fmt <file.hosc> [--check] [-o output.hosc]` | Implemented | Normalizes indentation, trims trailing whitespace, and emits LF line endings. `--check` reports noncanonical input without writing it. |
@@ -161,22 +161,16 @@ handlers, and loop forms. It should be invoked with:
 
 ## Editor API Surface
 
-The LSP server under `lsp/` provides:
-
-- incremental document sync
-- diagnostics through `hosc check`
-- hover
-- completions
-- document formatting through `hosc fmt`
-
-Because `hosc fmt` is a bootstrap stub, formatting requests can fail until the
-formatter is implemented.
+The standalone LSP under `lsp/` and the VS Code extension under
+`vscode-extension/` provide editor integrations. LSP diagnostics invoke the
+`hosc check` executable; completion, hover, definition, references, document
+symbols, and formatting are provided by the server. The CLI formatter is
+implemented as `hosc fmt` and covered by `hosc_formatter_regression` in CTest.
 
 The VS Code extension contributes:
 
 - `.hosc` language registration
 - TextMate grammar
-- `HOSC: Restart Language Server`
 - `Run HOSC File`
 - `Build HOSC File`
 - `Debug Run HOSC File`

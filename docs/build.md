@@ -57,6 +57,11 @@ Top-level targets:
 | `security_regression` | Test executable | `tests/security_regression.c` |
 
 `HOSC_BUILD_TESTS` defaults to `ON`.
+`HOSC_ENABLE_CURL` defaults to `ON`; set it to `OFF` to build without HTTP
+natives. When CMake selects static libcurl, pkg-config supplies its transitive
+dependencies. If that development environment has incomplete static curl
+dependencies but provides shared libcurl, CMake falls back to the shared
+library and prints a warning.
 
 Executables are written to `build/cmake/bin/`; CMake supplies the appropriate
 platform suffix automatically.
@@ -82,18 +87,15 @@ executable suffix and only links Windows system libraries on Windows. The
 framework executable is `framework/bin/hosc_framework` on Unix-like systems
 and `framework/bin/hosc_framework.exe` on Windows.
 
-## Editor Builds
+## Editor Build
 
-Language server:
+The standalone LSP server runs directly with Node.js:
 
-```powershell
-Push-Location lsp
-npm install
-npm run build
-Pop-Location
+```sh
+HOSC_EXECUTABLE=/path/to/hosc npm start --prefix lsp
 ```
 
-VS Code extension:
+Build the VS Code extension with:
 
 ```powershell
 Push-Location vscode-extension

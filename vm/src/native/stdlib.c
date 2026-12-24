@@ -83,7 +83,7 @@ NATIVE(lib_len) {
 NATIVE(lib_push) {
     HArrayObject* array = object_of(argv[0], HOBJ_ARRAY);
     (void)argc;
-    if (!array || !hvm_array_push(array, &argv[1])) return fail(vm, "push requires an array");
+    if (!array || !hvm_array_push(vm, array, &argv[1])) return fail(vm, "push requires an array");
     *out = hvm_value_nil();
     return true;
 }
@@ -114,7 +114,7 @@ NATIVE(lib_keys) {
     array = hvm_array_new(vm); /* nothing else allocates before it is returned */
     if (!array) return fail(vm, "out of memory");
     for (i = 0; i < map->count; i += 2) {
-        if (!hvm_array_push(array, &map->items[i])) return fail(vm, "out of memory");
+        if (!hvm_array_push(vm, array, &map->items[i])) return fail(vm, "out of memory");
     }
     *out = hvm_value_object((HObject*)array);
     return true;
@@ -218,7 +218,7 @@ NATIVE(lib_split) {
     for (;;) {
         const char* hit = strstr(from, sep->chars);
         HValue part;
-        if (!give_text(vm, from, hit ? (size_t)(hit - from) : strlen(from), &part) || !hvm_array_push(array, &part)) {
+        if (!give_text(vm, from, hit ? (size_t)(hit - from) : strlen(from), &part) || !hvm_array_push(vm, array, &part)) {
             --vm->stack_top;
             return fail(vm, "split: out of memory");
         }
@@ -495,5 +495,9 @@ void hvm_register_stdlib(HVM* vm) {
 
 /* Opt-in: hosts that run untrusted scripts should not call this. */
 void hvm_register_file_natives(HVM* vm) {
-    HOSC_FILE_LIBRARY(HOSC_REGISTER)
+    if (vm) HOSC_FILE_LIBRARY(HOSC_REGISTER)
+}
+
+void hvm_register_network_natives(HVM* vm) {
+    if (vm) HOSC_NETWORK_LIBRARY(HOSC_REGISTER)
 }

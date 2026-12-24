@@ -198,7 +198,7 @@ static bool parse_value(Parser* p, int depth) {
             if (take(p, ']')) return true;
             do {
                 if (!parse_value(p, depth + 1)) return false;
-                if (!hvm_array_push(array, vm->stack_top - 1)) return bad(p, "out of memory");
+                if (!hvm_array_push(vm, array, vm->stack_top - 1)) return bad(p, "out of memory");
                 --vm->stack_top;
             } while (take(p, ','));
             return take(p, ']') || bad(p, "expected ',' or ']'");
@@ -213,7 +213,7 @@ static bool parse_value(Parser* p, int depth) {
                 if (!parse_string(p)) return false;
                 if (!take(p, ':')) return bad(p, "expected ':'");
                 if (!parse_value(p, depth + 1)) return false;
-                if (!hvm_map_put(map, vm->stack_top - 2, vm->stack_top - 1)) return bad(p, "out of memory");
+                if (!hvm_map_put(vm, map, vm->stack_top - 2, vm->stack_top - 1)) return bad(p, "out of memory");
                 vm->stack_top -= 2;
             } while (take(p, ','));
             return take(p, '}') || bad(p, "expected ',' or '}'");

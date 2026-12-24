@@ -22,6 +22,8 @@ static int parse_run(int argc, char** argv) {
     const char* input;
     const char* out_hbc = NULL;
     int keep = 0;
+    int allow_files = 0;
+    int allow_network = 0;
     int i;
 
     if (argc < 3) {
@@ -36,11 +38,15 @@ static int parse_run(int argc, char** argv) {
             out_hbc = argv[++i];
         } else if (strcmp(argv[i], "--keep") == 0) {
             keep = 1;
+        } else if (strcmp(argv[i], "--allow-files") == 0) {
+            allow_files = 1;
+        } else if (strcmp(argv[i], "--allow-network") == 0) {
+            allow_network = 1;
         } else {
             return -1;
         }
     }
-    return hosc_cli_command_run_ex(input, out_hbc, keep);
+    return hosc_cli_command_run_ex(input, out_hbc, keep, allow_files, allow_network);
 }
 
 static int parse_fmt(int argc, char** argv) {

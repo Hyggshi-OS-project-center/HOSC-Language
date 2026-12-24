@@ -4,7 +4,7 @@
 
 void hosc_cli_print_usage(void) {
     puts("usage:");
-    puts("  hosc run <file.hosc> [-o out.hbc] [--keep]");
+    puts("  hosc run <file.hosc> [-o out.hbc] [--keep] [--allow-files] [--allow-network]");
     puts("  hosc build <file.hosc> [-o output.hbc]");
     puts("  hosc check <file.hosc>");
     puts("  hosc fmt <file.hosc> [-o output.hosc] [--check]");
