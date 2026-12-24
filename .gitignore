@@ -34,6 +34,7 @@ import_test/*
 import_test/blue_archive_chat.hosc
 
 hello.hosc
+!tests/self_hosting/corpus/hello.hosc
 
 import_test/blue_archive.hosc
 import_test/main.hosc
