@@ -1,0 +1,3 @@
+func main() {
+    print(combine(1, 2 + 3, nested(true)))
+}

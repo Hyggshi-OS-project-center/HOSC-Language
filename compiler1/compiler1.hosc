@@ -83,7 +83,11 @@ func c1_lex(source) {
             push(tokens, c1_token("operator", ch + "=", position["line"], position["column"], i))
             position["column"] += 2
             i += 2
-        } else if find("+-*/%!=<>", ch) >= 0 {
+        } else if (ch == "&" || ch == "|") && i + 1 < len(source) && substr(source, i + 1, 1) == ch {
+            push(tokens, c1_token("operator", ch + ch, position["line"], position["column"], i))
+            position["column"] += 2
+            i += 2
+        } else if find("+-*/%!=<>&|", ch) >= 0 {
             push(tokens, c1_token("operator", ch, position["line"], position["column"], i))
             position["column"] += 1
             i++
@@ -99,9 +103,11 @@ func c1_lex(source) {
 }
 
 func c1_precedence(operator) {
-    if operator == "==" || operator == "!=" || operator == "<" || operator == "<=" || operator == ">" || operator == ">=" { return 1 }
-    if operator == "+" || operator == "-" { return 2 }
-    if operator == "*" || operator == "/" || operator == "%" { return 3 }
+    if operator == "||" { return 1 }
+    if operator == "&&" { return 2 }
+    if operator == "==" || operator == "!=" || operator == "<" || operator == "<=" || operator == ">" || operator == ">=" { return 3 }
+    if operator == "+" || operator == "-" { return 4 }
+    if operator == "*" || operator == "/" || operator == "%" { return 5 }
     return 0
 }
 
@@ -111,8 +117,31 @@ func c1_parse_primary(tokens, p) {
     if token["kind"] == "integer" {
         return {"node": {"kind": "integer", "value": int(token["value"]), "line": token["line"], "column": token["column"]}, "next": p + 1}
     }
+    if token["kind"] == "string" {
+        return {"node": {"kind": "string", "value": token["value"], "line": token["line"], "column": token["column"]}, "next": p + 1}
+    }
     if token["kind"] == "name" && (token["value"] == "true" || token["value"] == "false") {
         return {"node": {"kind": "boolean", "value": token["value"] == "true", "line": token["line"], "column": token["column"]}, "next": p + 1}
+    }
+    if token["kind"] == "name" {
+        if p + 1 < len(tokens) && tokens[p + 1]["kind"] == "punct" && tokens[p + 1]["value"] == "(" {
+            var arguments = []
+            var next = p + 2
+            if next < len(tokens) && tokens[next]["value"] != ")" {
+                while next < len(tokens) && tokens[next]["value"] != ")" {
+                    let argument = c1_parse_expression(tokens, next, 1)
+                    push(arguments, argument["node"])
+                    next = argument["next"]
+                    if next < len(tokens) && tokens[next]["value"] == "," { next++ }
+                    else if next < len(tokens) && tokens[next]["value"] != ")" {
+                        c1_fail("expected ',' or ')' in argument list", tokens[next]["line"], tokens[next]["column"])
+                    }
+                }
+            }
+            next = c1_expect(tokens, next, "punct", ")")
+            return {"node": {"kind": "call", "name": token["value"], "arguments": arguments, "line": token["line"], "column": token["column"]}, "next": next}
+        }
+        return {"node": {"kind": "variable", "name": token["value"], "line": token["line"], "column": token["column"]}, "next": p + 1}
     }
     if token["kind"] == "operator" && (token["value"] == "-" || token["value"] == "!") {
         let operand = c1_parse_primary(tokens, p + 1)
@@ -149,12 +178,21 @@ func c1_expression_size(node) {
 
 func c1_check_expression(node) {
     if node["kind"] == "integer" { return "integer" }
+    if node["kind"] == "string" { return "string" }
     if node["kind"] == "boolean" { return "boolean" }
+    if node["kind"] == "variable" { c1_fail("variable expression is parsed but not yet supported by semantic analysis", node["line"], node["column"]) }
+    if node["kind"] == "call" { c1_fail("function call expression is parsed but not yet supported by semantic analysis", node["line"], node["column"]) }
     if node["kind"] == "unary" {
         let value_type = c1_check_expression(node["operand"])
         if node["operator"] == "-" && value_type == "integer" { return "integer" }
         if node["operator"] == "!" && value_type == "boolean" { return "boolean" }
         c1_fail("invalid unary operand type", node["line"], node["column"])
+    }
+    if node["operator"] == "&&" || node["operator"] == "||" {
+        if c1_check_expression(node["left"]) != "boolean" || c1_check_expression(node["right"]) != "boolean" {
+            c1_fail("logical operands must be booleans", node["line"], node["column"])
+        }
+        c1_fail("logical expression is parsed but not yet supported by code generation", node["line"], node["column"])
     }
     if c1_check_expression(node["left"]) != "integer" || c1_check_expression(node["right"]) != "integer" {
         c1_fail("arithmetic operands must be integers", node["line"], node["column"])
@@ -282,6 +320,27 @@ func c1_parse(tokens) {
     p = c1_expect(tokens, p, "punct", "{")
     while p < len(tokens) && tokens[p]["value"] != "}" {
         let start = tokens[p]
+        if start["value"] == "var" || start["value"] == "let" {
+            let declaration_kind = start["value"]
+            if p + 1 >= len(tokens) || tokens[p + 1]["kind"] != "name" {
+                c1_fail("expected variable name", start["line"], start["column"])
+            }
+            let name = tokens[p + 1]["value"]
+            p = c1_expect(tokens, p + 2, "operator", "=")
+            let initializer = c1_parse_expression(tokens, p, 1)
+            p = initializer["next"]
+            push(statements, {"kind": "variable_declaration", "mutable": declaration_kind == "var", "name": name, "initializer": initializer["node"], "line": start["line"], "column": start["column"]})
+            if p < len(tokens) && tokens[p]["value"] == ";" { p++ }
+            continue
+        }
+        if start["kind"] == "name" && p + 1 < len(tokens) && tokens[p + 1]["kind"] == "operator" && tokens[p + 1]["value"] == "=" {
+            let target_name = start["value"]
+            let value = c1_parse_expression(tokens, p + 2, 1)
+            p = value["next"]
+            push(statements, {"kind": "assignment", "name": target_name, "value": value["node"], "line": start["line"], "column": start["column"]})
+            if p < len(tokens) && tokens[p]["value"] == ";" { p++ }
+            continue
+        }
         if has(helpers, start["value"]) {
             let helper = helpers[start["value"]]
             p = c1_expect(tokens, p, "name", start["value"])
@@ -353,6 +412,16 @@ func c1_parse(tokens) {
             push(statements, {"kind": "if", "condition": condition, "yes": yes_value, "has_else": has_else, "no": no_value, "line": start["line"], "column": start["column"]})
             continue
         }
+        if start["kind"] == "name" && start["value"] != "print" {
+            let expression_statement = c1_parse_expression(tokens, p, 1)
+            p = expression_statement["next"]
+            if expression_statement["node"]["kind"] != "call" {
+                c1_fail("expected function call statement", start["line"], start["column"])
+            }
+            push(statements, {"kind": "call_statement", "call": expression_statement["node"], "line": start["line"], "column": start["column"]})
+            if p < len(tokens) && tokens[p]["value"] == ";" { p++ }
+            continue
+        }
         p = c1_expect(tokens, p, "name", "print")
         p = c1_expect(tokens, p, "punct", "(")
         if p >= len(tokens) { c1_fail("print expects a literal", start["line"], start["column"]) }
@@ -361,6 +430,7 @@ func c1_parse(tokens) {
         if literal["kind"] == "string" {
             push(statements, {"kind": "print", "type": "string", "value": literal["value"], "line": literal["line"], "column": literal["column"]})
         } else if literal["kind"] == "integer" ||
+                  (literal["kind"] == "name" && literal["value"] != "true" && literal["value"] != "false") ||
                   (literal["kind"] == "name" && (literal["value"] == "true" || literal["value"] == "false")) ||
                   (literal["kind"] == "punct" && literal["value"] == "(") || literal["kind"] == "operator" {
             let expression = c1_parse_expression(tokens, p, 1)
@@ -430,6 +500,9 @@ func c1_check(program) {
     if len(statements) > 65535 { throw "Compiler1: function has too many statements" }
     for statement in statements {
         if statement["kind"] == "if" || statement["kind"] == "while" { continue }
+        if statement["kind"] == "variable_declaration" || statement["kind"] == "assignment" || statement["kind"] == "call_statement" {
+            c1_fail(statement["kind"] + " parsed into AST; semantic/codegen support is the next stage", statement["line"], statement["column"])
+        }
         if statement["kind"] != "print" { throw "Compiler1: unsupported statement" }
         if statement["type"] == "expression" {
             c1_check_expression(statement["expression"])
