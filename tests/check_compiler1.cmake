@@ -40,6 +40,19 @@ execute_process(
   RESULT_VARIABLE invalid_code
 )
 file(REMOVE "${input}" "${bytecode}")
-if(invalid_code EQUAL 0 OR NOT "${invalid_output}${invalid_error}" MATCHES "Compiler1:3:[0-9]+: unsupported literal type")
+if(invalid_code EQUAL 0 OR NOT "${invalid_output}${invalid_error}" MATCHES "Compiler1:3:[0-9]+: arithmetic operands must be integers")
   message(FATAL_ERROR "Compiler1 semantic diagnostic was not located:\n${invalid_output}\n${invalid_error}")
+endif()
+file(READ "${CORPUS_DIR}/bad_helper_arity.hosc" invalid_source)
+file(WRITE "${input}" "${invalid_source}")
+execute_process(
+  COMMAND "${HOSC_EXECUTABLE}" run "${COMPILER1_SOURCE}" --allow-files
+  WORKING_DIRECTORY "${REPO_DIR}"
+  OUTPUT_VARIABLE invalid_output
+  ERROR_VARIABLE invalid_error
+  RESULT_VARIABLE invalid_code
+)
+file(REMOVE "${input}" "${bytecode}")
+if(invalid_code EQUAL 0 OR NOT "${invalid_output}${invalid_error}" MATCHES "helper call argument count does not match parameters")
+  message(FATAL_ERROR "Compiler1 helper arity check failed:\n${invalid_output}\n${invalid_error}")
 endif()

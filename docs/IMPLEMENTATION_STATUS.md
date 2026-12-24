@@ -17,9 +17,10 @@ and a usable path in this checkout; it does not imply production hardening.
   definition, references, document symbols, and formatting.
 - Twelve CTest cases, including a Stage 0/Compiler 1 shared corpus, HBC1
   build/load/run round trip, byte I/O permission checks, and language regressions.
-- Initial Compiler 1 prototype in HOSC for print statements, integer addition,
-  integer array literals, string-keyed maps with integer values, and a limited
-  literal-boolean `if/else` and `while` form.
+- Initial Compiler 1 prototype in HOSC for print statements,
+  arithmetic/comparison expressions, integer arrays, string-keyed maps with
+  integer values, limited literal-boolean `if/else` and `while` forms, and
+  string-parameter helper declaration/call parsing with arity checks.
 - Portable HBC1 writer with explicit little-endian fields; loader retains HBC0
   compatibility.
 - HVM bytecode validation for instruction operands and branch target bounds.
@@ -54,8 +55,9 @@ and a usable path in this checkout; it does not imply production hardening.
 - Generics, interfaces, and a formal package/visibility model. The syntax and
   semantics docs describe current behavior, but there is no stable
   compatibility specification.
-- A general-purpose HOSC compiler. Compiler 1 does not yet implement control
-  loops, variable-backed conditions, collection mutation/iteration, or
+- A general-purpose HOSC compiler. Compiler 1 does not yet implement dynamic
+  loop conditions, variable-backed conditions, collection mutation/iteration,
+  general parameterized functions, return values, forward calls, or
   self-compilation.
 - A source-level debugger with functioning breakpoints, stepping, stack
   inspection, and variable inspection. The VS Code adapter is launch-only.

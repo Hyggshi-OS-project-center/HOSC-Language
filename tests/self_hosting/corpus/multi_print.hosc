@@ -1,6 +1,9 @@
 package main
 func main() {
     print("hello")
-    print(20 + 22)
+    print(20 + 11 * 2)
     print("café");
+    print(3 < 4)
+    print(!false)
+    print(-2)
 }

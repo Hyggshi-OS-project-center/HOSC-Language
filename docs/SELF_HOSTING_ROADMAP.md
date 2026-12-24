@@ -29,18 +29,20 @@ is first compiled by Stage 0.
 - `std.bytes` can append unsigned 8/16/32-bit little-endian values to arrays.
 
 These capabilities are building blocks, not yet a supported HBC bytecode writer
-API. The current C serializer writes host-layout structs; a portable bytecode
-format and explicit serializer contract still need to be defined before
-Compiler 1 can emit bytecode safely.
+API. HBC1 now supplies a portable serialization contract and byte-array
+building blocks. Compiler 1 is starting to consume that contract directly.
 
 ## Stage 1: Compiler 1 prototype
 
 An initial Compiler 1 now lives in `compiler1/compiler1.hosc`. Stage 0 compiles
 and runs it in `hosc_compiler1_smoke`; it tokenizes and parses multiple
-`print(...)` statements, integer addition, integer array literals, simple
-string-keyed maps, and literal-boolean `while`/`if/else` with string prints. It checks
-supported expression/value types and emits HBC1. The prototype intentionally
-cannot compile itself yet.
+`print(...)` statements, arithmetic/comparison expressions, integer arrays,
+simple string-keyed maps, and literal-boolean `while`/`if/else` with string
+prints. It checks supported expression/value types and emits HBC1. It also
+parses helper declarations before `main` with string parameters and inlines
+their single-print bodies at calls. Return values, forward declarations,
+non-print function bodies, and general function definitions remain unsupported;
+the prototype cannot compile itself yet.
 
 Expand from this documented subset using the golden corpus. Implement and test
 each phase independently:
