@@ -248,12 +248,20 @@ export class HOSCDebugSession extends LoggingDebugSession {
 
     private runProgram(): void {
         this.isRunning = true;
+        let usesGuiApi = false;
+        try {
+            const source = fs.readFileSync(this.programPath, 'utf8');
+            usesGuiApi = /\bgui\s*\.\s*(?:open|running|clear|rect|label|button|image|show|close|mouse_x|mouse_y|mouse_down|key|width|height)\s*\(/.test(source);
+        } catch {
+            // The compiler check below will report source access errors.
+        }
 
-        // Let the compiler decide: H003 means this is a framework GUI script.
+        // H003 detects legacy framework scripts; gui.* is the modern app API
+        // and must be routed directly to hosc_framework.
         execFile(this.hoscExecutable, ['check', this.programPath], { cwd: this.workingDir, timeout: 10000 },
             (_error, stdout, stderr) => {
                 if (!this.isRunning) { return; }
-                const isFramework = /\bH003\b/.test(`${stdout}${stderr}`);
+                const isFramework = usesGuiApi || /\bH003\b/.test(`${stdout}${stderr}`);
                 this.spawnRunner(isFramework ? this.frameworkExecutable : this.hoscExecutable);
             });
     }

@@ -7,6 +7,7 @@
       "request": "launch",
       "program": "${file}",
       "hoscExecutable": "${workspaceFolder}/build/cmake/bin/Debug/hosc",
+      "frameworkExecutable": "${workspaceFolder}/build/cmake/bin/Debug/hosc_framework",
       "allowFiles": true,
       "preLaunchTask": "Build HOSC (CMake)"
     }
