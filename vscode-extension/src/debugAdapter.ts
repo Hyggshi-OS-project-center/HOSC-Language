@@ -90,7 +90,15 @@ export class HOSCDebugSession extends LoggingDebugSession {
 
         const root = args.workspaceRoot || this.workingDir;
         this.hoscExecutable = findTool('hosc', root, args.hoscExecutable);
-        this.frameworkExecutable = findTool('hosc_framework', root, args.frameworkExecutable);
+        if (args.frameworkExecutable?.trim()) {
+            this.frameworkExecutable = findTool('hosc_framework', root, args.frameworkExecutable);
+        } else {
+            const frameworkName = process.platform === 'win32' ? 'hosc_framework.exe' : 'hosc_framework';
+            const siblingFramework = path.join(path.dirname(this.hoscExecutable), frameworkName);
+            this.frameworkExecutable = fs.existsSync(siblingFramework)
+                ? siblingFramework
+                : findTool('hosc_framework', root);
+        }
 
         if (!this.programPath) {
             response.success = false;

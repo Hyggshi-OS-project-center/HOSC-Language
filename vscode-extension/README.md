@@ -36,6 +36,9 @@ Real diagnostics require a built `hosc` executable. The extension looks for it i
 2. `${workspaceFolder}/tools/bin/hosc.exe` / `hosc` (where `tools/build.ps1` places it)
 3. `hosc` / `hosc.exe` on your `PATH`
 
+For GUI programs, `hosc_framework` is resolved from `hosc.frameworkPath`, then
+beside the selected `hosc` executable, then from the workspace or `PATH`.
+
 If none of those resolve, diagnostics are simply disabled (check the **HOSC** output channel for a one-time note) rather than falling back to guessed errors.
 
 > **Why not a client-side linter?** An earlier version of this extension tried to emulate compiler diagnostics with regexes and produced false-positive squiggles. Shelling out to the real compiler avoids that class of bug.
@@ -84,6 +87,8 @@ npm run compile
 The extension supports the following debug configuration options:
 
 - `program` (required): Path to the HOSC program to debug
+- `hoscExecutable` (optional): Override the compiler path; otherwise the extension uses `hosc.executablePath`, a workspace executable, or `PATH`
+- `frameworkExecutable` (optional): Override the GUI runner path; otherwise it is searched beside `hosc`, in the workspace, then on `PATH`
 - `stopOnEntry` (optional): Automatically stop after launch (default: false)
 - `allowFiles` (optional): Pass `--allow-files` to the HOSC runner for programs using file natives (default: false)
 - `trace` (optional): Enable logging of the debug adapter protocol (default: false)
