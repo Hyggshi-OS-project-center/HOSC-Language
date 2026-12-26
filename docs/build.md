@@ -75,8 +75,9 @@ cmake -S . -B build/cmake -DHOSC_BUILD_TESTS=OFF
 
 ## Framework Build
 
-The standalone framework builds with the native GUI backend on Windows and a
-console backend on Unix-like hosts:
+The framework target is part of the top-level CMake build. On Windows it uses
+the native Win32 backend. On Linux it uses X11 when the development libraries
+are available, with a console fallback when they are not:
 
 ```sh
 make -C framework -f Makefile.framework framework
@@ -122,5 +123,6 @@ surface:
 
 ## CI
 
-`.github/workflows/nextgen-ci.yml` runs on Windows, installs MinGW, builds with
-`tools/build.ps1`, smoke-tests the CLI, and uploads native artifacts.
+GitHub Actions builds and tests on Ubuntu and Windows. The CMake workflows
+exercise the compiler, VM, framework, and CTest suite on both platforms. macOS
+is not currently covered by CI.

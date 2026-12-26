@@ -7,9 +7,9 @@
 
 HOSC is a bootstrap-stage programming language toolchain written in C. The
 repository currently contains a compiler frontend, HVM bytecode virtual machine,
-runtime host, command-line tool, Win32-oriented GUI framework experiments, and
-a standalone LSP server and a VS Code extension. The optional CEF browser
-source is not present in this checkout.
+runtime host, command-line tool, a cross-platform GUI framework with Win32 and
+X11 backends, a standalone LSP server, and a VS Code extension. The optional
+CEF browser source is not present in this checkout.
 
 The implementation is in active transition. This README documents the behavior
 that is visible in the current source tree, CMake files, PowerShell build
@@ -28,7 +28,7 @@ scripts, and checked-in examples.
 | Framework | Separate GUI/event runtime for window, text, image, audio, message box, and event-loop demos. |
 | Browser | CEF integration is referenced by CMake, but the `browser/` source is absent. |
 | Editor tooling | Standalone Node LSP with compiler-backed diagnostics and core editor requests; the VS Code extension also provides direct editor integrations. |
-| CI | Windows GitHub Actions workflow builds with MinGW and smoke-tests the CLI. |
+| CI | GitHub Actions builds and tests on Linux and Windows. |
 
 Known limits:
 
@@ -39,6 +39,9 @@ Known limits:
   access with `hosc run ... --allow-files --allow-network` as needed.
 - Imports are flattened into one compilation unit; module visibility and package
   isolation are not implemented. The standard library API uses `std_` prefixes.
+- Linux and Windows are the validated target platforms. macOS is not covered by
+  CI; the GUI framework currently has Win32 and Linux X11 backends, not a native
+  macOS backend.
 - The framework runtime still has a separate script parser and execution path;
   its GUI examples are not yet compiled by the main compiler.
 - Older language reference files under `docs/` may describe features that are
@@ -149,7 +152,7 @@ The implementation boundaries and remaining work are tracked in
 |-- cli/                 HOSC command-line executable sources
 |-- compiler/            Compiler API, diagnostics, lexer, parser, AST, IR, codegen
 |-- docs/                Project, language, architecture, and maintenance docs
-|-- framework/           Standalone Win32-oriented GUI/event framework runtime
+|-- framework/           GUI/event framework with Win32 and Linux X11 backends
 |-- lsp/                 Standalone HOSC Language Server Protocol server
 |-- import_test/         Local import and media test assets
 |-- runtime/             Runtime host, bytecode runner, embedding API, platform code

@@ -78,6 +78,13 @@ Quick reference:
 
 ## Build
 
+The current top-level CMake target is cross-platform across the validated
+Linux and Windows builds: Linux selects X11 when its development libraries are
+available; Windows selects Win32. Linux builds without X11 use the console
+fallback. macOS is not covered by CI and has no native GUI backend.
+
+The legacy PowerShell commands below are Windows-specific examples.
+
 ### Windows (PowerShell, GCC in PATH)
 
 ```powershell
